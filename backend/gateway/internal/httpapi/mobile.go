@@ -27,6 +27,8 @@ func assignmentToResponse(a assignmentXML) assignmentResponse {
 		Status:       a.Status,
 		CancelReason: a.CancelReason,
 		Driver:       a.Driver,
+		Trainee:      a.Trainee,
+		ViewerRole:   "driver",
 		Vehicle:      a.Vehicle,
 		PlanDepart:   a.PlanDepart,
 		PlanReturn:   a.PlanReturn,

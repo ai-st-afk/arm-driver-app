@@ -129,14 +129,18 @@ fun AssignmentScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 AppHeader()
-                AssignmentContent(
-                    content = state,
-                    today = today,
-                    onAcknowledge = viewModel::onAcknowledge,
-                    onStartShift = viewModel::onStartShift,
-                    keysPhotoDone = PhotoKind.VEHICLE_KEYS in completedPhotos,
-                    photoViewModel = photoViewModel
-                )
+                if (state.state.assignment.viewerRole == "trainee") {
+                    TraineeAssignmentContent(state.state)
+                } else {
+                    AssignmentContent(
+                        content = state,
+                        today = today,
+                        onAcknowledge = viewModel::onAcknowledge,
+                        onStartShift = viewModel::onStartShift,
+                        keysPhotoDone = PhotoKind.VEHICLE_KEYS in completedPhotos,
+                        photoViewModel = photoViewModel
+                    )
+                }
             }
         }
     }
@@ -147,6 +151,12 @@ fun AssignmentScreen(
 // признак — рядом всегда текст.
 @Composable
 private fun StatusBadge(state: AssignmentState) {
+    if (state.assignment.viewerRole == "trainee") {
+        Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.padding(end = 16.dp)) {
+            Text("Стажёр · просмотр", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
+        }
+        return
+    }
     val active = state.phase == AssignmentPhase.IN_SHIFT && !state.cancelledByDispatcher
     val color = if (active) statusActiveColor() else MaterialTheme.colorScheme.error
     val container = if (active) statusActiveContainer() else MaterialTheme.colorScheme.errorContainer

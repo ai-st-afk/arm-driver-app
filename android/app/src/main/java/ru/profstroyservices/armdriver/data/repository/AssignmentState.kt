@@ -79,7 +79,7 @@ data class AssignmentState(
     val activeTrip: TripProgress? get() = if (cancelledByDispatcher || replaced) null else
         trips.firstOrNull { !it.isResolved && !it.returnedAfterFailure }
             ?: trips.firstOrNull { !it.isResolved }
-    val canMarkTrips: Boolean get() = phase == AssignmentPhase.IN_SHIFT && !cancelledByDispatcher &&
+    val canMarkTrips: Boolean get() = assignment.viewerRole != "trainee" && phase == AssignmentPhase.IN_SHIFT && !cancelledByDispatcher &&
         (!assignment.shiftStarted || assignment.keysIssued)
     fun canMarkTripStep(tripId: String, type: String): Boolean {
         if (!canMarkTrips) return false
@@ -90,7 +90,7 @@ data class AssignmentState(
     }
     // Механик ещё не выдал ключи своим АРМ — "Начать смену" недоступна,
     // даже если разнарядка принята (нововведение 2026-10-13).
-    val canStartShift: Boolean get() = phase == AssignmentPhase.ACCEPTED && assignment.keysIssued
+    val canStartShift: Boolean get() = assignment.viewerRole != "trainee" && phase == AssignmentPhase.ACCEPTED && assignment.keysIssued
     fun canStartShiftOn(today: LocalDate): Boolean = canStartShift &&
         runCatching { LocalDate.parse(assignment.departureDay) }.getOrNull() == today
 }
@@ -177,14 +177,15 @@ fun sameDriverReplacement(state: AssignmentState, states: List<AssignmentState>)
 // При равных дате/номере или времени начала выбираем по GUID: INSERT OR
 // REPLACE в Room меняет порядок строк, который не должен переключать рейсы.
 fun currentAssignment(states: List<AssignmentState>): AssignmentState? {
-    val inShift = states.filter { it.phase == AssignmentPhase.IN_SHIFT }
-    val inherited = inShift.filter { it.assignment.shiftStarted && sameDriverReplacement(it, states) }
+    val work = states.filter { it.assignment.viewerRole != "trainee" }
+    val inShift = work.filter { it.phase == AssignmentPhase.IN_SHIFT }
+    val inherited = inShift.filter { it.assignment.shiftStarted && sameDriverReplacement(it, work) }
     val latestInherited = inherited.filter { candidate ->
         inherited.none { it.assignment.basis?.id == candidate.id }
     }
     if (latestInherited.size > 1) return null
-    val linkedReplacement = states.filter { it.phase == AssignmentPhase.REPLACED }.mapNotNull { old ->
-        states.firstOrNull { candidate ->
+    val linkedReplacement = work.filter { it.phase == AssignmentPhase.REPLACED }.mapNotNull { old ->
+        work.firstOrNull { candidate ->
             candidate.id == old.assignment.replacement?.id &&
                 candidate.assignment.driver.id == old.assignment.driver.id &&
                 !candidate.assignment.shiftClosed &&
@@ -196,9 +197,9 @@ fun currentAssignment(states: List<AssignmentState>): AssignmentState? {
         ?: inShift
         .maxWithOrNull(compareBy({ it.shiftStartedAt ?: OffsetDateTime.MIN }, { it.id }))
         ?: linkedReplacement.singleOrNull()
-        ?: states.filter { it.phase == AssignmentPhase.FINISHED && !it.assignment.shiftClosed }
+        ?: work.filter { it.phase == AssignmentPhase.FINISHED && !it.assignment.shiftClosed }
             .maxWithOrNull(compareBy({ it.assignment.departureDay }, { it.id }))
-        ?: states
+        ?: work
             .filter { it.phase == AssignmentPhase.NEW || it.phase == AssignmentPhase.ACCEPTED }
             .minWithOrNull(compareBy({ it.assignment.departureDay }, { it.label }, { it.id }))
 }

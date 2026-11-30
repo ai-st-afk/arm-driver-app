@@ -18,6 +18,7 @@ type Config struct {
 	OneCPassword    string
 	FCMCredsFile    string
 	DispatcherPhone string
+	TraineePreview  bool
 
 	// Папка с APK для самообновления приложения: latest.json + сам файл.
 	// Выкладывается скриптом tools/release-apk.sh, шлюз только читает.
@@ -66,6 +67,7 @@ func FromEnv() Config {
 		OneCPassword:    os.Getenv("ONE_C_PASSWORD"),
 		FCMCredsFile:    os.Getenv("FCM_SERVICE_ACCOUNT_FILE"),
 		DispatcherPhone: os.Getenv("DISPATCHER_PHONE"),
+		TraineePreview:  os.Getenv("ENABLE_TRAINEE_PREVIEW") == "true",
 		ReleasesDir:     env("RELEASES_DIR", "./releases"),
 
 		DocumentPendingRetentionDays:   envInt("DOCUMENT_PENDING_RETENTION_DAYS", 90),

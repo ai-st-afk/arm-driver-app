@@ -4,6 +4,7 @@ import okhttp3.MultipartBody
 import okhttp3.RequestBody
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Headers
 import retrofit2.http.Multipart
 import retrofit2.http.POST
 import retrofit2.http.Part
@@ -12,9 +13,11 @@ import retrofit2.http.Query
 
 interface GatewayApi {
 
+    @Headers("X-Client-Capabilities: trainee-view")
     @GET("api/mobile/assignments")
     suspend fun getAssignments(@Query("driver_id") driverId: String): AssignmentsListResponse
 
+    @Headers("X-Client-Capabilities: trainee-view")
     @GET("api/mobile/assignments/{id}")
     suspend fun getAssignment(@Path("id") id: String, @Query("driver_id") driverId: String): AssignmentDto
 
@@ -39,6 +42,7 @@ interface GatewayApi {
         @Part photo: MultipartBody.Part
     ): DocumentUploadResponse
 
+    @Headers("X-Client-Capabilities: trainee-view")
     @GET("api/mobile/drivers/{id}")
     suspend fun getDriver(@Path("id") id: String): DriverDto
 

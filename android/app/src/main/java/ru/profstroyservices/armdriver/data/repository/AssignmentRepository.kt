@@ -84,6 +84,8 @@ internal fun updatedAssignment(
     }
     val routeChanged = old != null && old.copy(
         version = assignment.version,
+        trainee = assignment.trainee,
+        viewerRole = assignment.viewerRole,
         keysIssued = assignment.keysIssued,
         keysIssuedAt = assignment.keysIssuedAt,
         keysAccepted = assignment.keysAccepted,

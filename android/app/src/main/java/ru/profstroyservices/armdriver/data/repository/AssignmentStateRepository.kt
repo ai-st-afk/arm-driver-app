@@ -76,8 +76,8 @@ class AssignmentStateRepository @Inject constructor(
                 assignments.refreshList(driverId).map { fresh ->
                     reacknowledgeTrivialVersionBumps(before, fresh, driverId)
                     val openShift = observeStates().first()
-                        .filter { it.phase == AssignmentPhase.IN_SHIFT ||
-                            (it.phase == AssignmentPhase.FINISHED || it.phase == AssignmentPhase.REPLACED) && !it.assignment.shiftClosed }
+                        .filter { it.assignment.viewerRole != "trainee" && (it.phase == AssignmentPhase.IN_SHIFT ||
+                            (it.phase == AssignmentPhase.FINISHED || it.phase == AssignmentPhase.REPLACED) && !it.assignment.shiftClosed) }
                         .map { it.id }
                     cache.deleteForDriverExcept(driverId, fresh.map { it.id } + openShift)
                 }
@@ -117,7 +117,7 @@ class AssignmentStateRepository @Inject constructor(
         val freshById = fresh.associateBy { it.id }
         var reacknowledged = false
         for (old in before) {
-            if (old.phase != AssignmentPhase.ACCEPTED) continue
+            if (old.assignment.viewerRole == "trainee" || old.phase != AssignmentPhase.ACCEPTED) continue
             val new = freshById[old.id] ?: continue
             if (!isTrivialKeysVersionBump(old.assignment, new)) continue
             eventQueue.enqueue(

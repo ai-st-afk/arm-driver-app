@@ -28,6 +28,7 @@ type assignmentXML struct {
 	Replacement    *assignmentLinkXML `xml:"Замена"`
 	Basis          *assignmentLinkXML `xml:"Основание"`
 	Driver         personXML          `xml:"Водитель"`
+	Trainee        *personXML         `xml:"Стажер"`
 	Vehicle        vehicleXML         `xml:"Машина"`
 	Trips          []tripXML          `xml:"Ездки>Ездка"`
 	ShiftTotal     *cargoTotalXML     `xml:"ИтогоЗаСмену"`
@@ -206,6 +207,7 @@ type deviceRequest struct {
 	DriverID string `json:"driver_id"`
 	DeviceID string `json:"device_id"`
 	FCMToken string `json:"fcm_token"`
+	TraineeView bool `json:"trainee_view,omitempty"`
 }
 
 type assignmentResponse struct {
@@ -216,6 +218,8 @@ type assignmentResponse struct {
 	Status       string     `json:"status"`
 	CancelReason string     `json:"cancel_reason,omitempty"`
 	Driver       personXML  `json:"driver"`
+	Trainee      *personXML `json:"trainee,omitempty"`
+	ViewerRole   string     `json:"viewer_role,omitempty"`
 	Vehicle      vehicleXML `json:"vehicle"`
 	PlanDepart   string     `json:"plan_depart,omitempty"`
 	PlanReturn   string     `json:"plan_return,omitempty"`

@@ -117,6 +117,8 @@ data class AssignmentDto(
     val status: String,
     @SerialName("cancel_reason") val cancelReason: String? = null,
     val driver: PersonDto,
+    val trainee: PersonDto? = null,
+    @SerialName("viewer_role") val viewerRole: String = "driver",
     val vehicle: VehicleDto,
     @SerialName("plan_depart") val planDepart: String? = null,
     @SerialName("plan_return") val planReturn: String? = null,
@@ -146,7 +148,8 @@ data class AssignmentsListResponse(
 data class DeviceRequest(
     @SerialName("driver_id") val driverId: String,
     @SerialName("device_id") val deviceId: String,
-    @SerialName("fcm_token") val fcmToken: String
+    @SerialName("fcm_token") val fcmToken: String,
+    @SerialName("trainee_view") val traineeView: Boolean = true
 )
 
 @Serializable

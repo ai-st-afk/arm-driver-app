@@ -20,6 +20,7 @@ type AssignmentMeta struct {
 	ID          string    `json:"id"`
 	Version     int       `json:"version"`
 	DriverID    string    `json:"driver_id"`
+	TraineeID   string    `json:"trainee_id,omitempty"`
 	ReceivedAt  time.Time `json:"received_at"`
 	ContentPath string    `json:"content_path"`
 	// Водители, у которых эта разнарядка была раньше (1С: плановая замена
@@ -32,6 +33,7 @@ type Device struct {
 	DriverID  string    `json:"driver_id"`
 	DeviceID  string    `json:"device_id"`
 	FCMToken  string    `json:"fcm_token"`
+	TraineeView bool     `json:"trainee_view,omitempty"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
@@ -96,6 +98,10 @@ func New(dir string) (*Store, error) {
 }
 
 func (s *Store) SaveAssignment(id string, version int, driverID string, raw []byte) (AssignmentMeta, bool, error) {
+	return s.SaveAssignmentWithTrainee(id, version, driverID, "", raw)
+}
+
+func (s *Store) SaveAssignmentWithTrainee(id string, version int, driverID, traineeID string, raw []byte) (AssignmentMeta, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -118,7 +124,7 @@ func (s *Store) SaveAssignment(id string, version int, driverID string, raw []by
 		if version < existing.Version {
 			return existing, false, nil
 		}
-		if version == existing.Version && driverID == existing.DriverID {
+		if version == existing.Version && driverID == existing.DriverID && traineeID == existing.TraineeID {
 			return existing, true, nil
 		}
 	}
@@ -128,6 +134,7 @@ func (s *Store) SaveAssignment(id string, version int, driverID string, raw []by
 		ID:          id,
 		Version:     version,
 		DriverID:    driverID,
+		TraineeID:   traineeID,
 		ReceivedAt:  time.Now().UTC(),
 		ContentPath: contentPath,
 	}
@@ -142,6 +149,23 @@ func (s *Store) SaveAssignment(id string, version int, driverID string, raw []by
 		return AssignmentMeta{}, false, err
 	}
 	return meta, true, nil
+}
+
+func (s *Store) ListAssignmentsForTrainee(traineeID string, since time.Time) ([]AssignmentMeta, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	idx, err := s.loadIndex()
+	if err != nil {
+		return nil, err
+	}
+	var metas []AssignmentMeta
+	for _, meta := range idx.Assignments {
+		if meta.TraineeID == traineeID && !meta.ReceivedAt.Before(since) {
+			metas = append(metas, meta)
+		}
+	}
+	sort.Slice(metas, func(i, j int) bool { return metas[i].ReceivedAt.After(metas[j].ReceivedAt) })
+	return metas, nil
 }
 
 // ListAssignmentsForDriver возвращает разнарядки водителя, полученные не

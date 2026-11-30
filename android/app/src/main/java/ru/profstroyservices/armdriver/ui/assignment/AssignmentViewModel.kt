@@ -91,7 +91,7 @@ class AssignmentViewModel @Inject constructor(
 
     private fun send(type: String, allowed: (AssignmentState) -> Boolean) {
         val content = uiState.value as? AssignmentUiState.Content ?: return
-        if (!allowed(content.state)) return
+        if (content.state.assignment.viewerRole == "trainee" || !allowed(content.state)) return
         if (type == EventTypes.NACHALO_SMENY && updater.blocksNewTrip()) return
         if (type == EventTypes.NACHALO_SMENY && content.continuesSameDriverShift) return
         if (type == EventTypes.NACHALO_SMENY && content.otherOpenShiftLabel != null) return

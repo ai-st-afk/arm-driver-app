@@ -88,9 +88,10 @@ fun assignmentsListState(all: List<AssignmentState>): AssignmentsListUiState.Loa
                 id = state.id,
                 label = state.label,
                 departureDay = state.assignment.departureDay,
-                statusLabel = statusLabel(state),
+                statusLabel = if (state.assignment.viewerRole == "trainee") "стажёр · только просмотр" else statusLabel(state),
                 isCurrent = state.id == current?.id,
-                isPending = state.phase == AssignmentPhase.NEW || state.phase == AssignmentPhase.ACCEPTED,
+                isPending = state.assignment.viewerRole != "trainee" &&
+                    (state.phase == AssignmentPhase.NEW || state.phase == AssignmentPhase.ACCEPTED),
                 tripsSummary = tripsSummary(state.trips.map { it.trip })
             )
         },

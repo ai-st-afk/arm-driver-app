@@ -17,6 +17,16 @@ import java.time.LocalDate
 class AssignmentStateTest {
 
     @Test
+    fun traineeAssignmentNeverBecomesDriverCurrentAssignment() {
+        val trainee = assignmentState(assignment("T").copy(viewerRole = "trainee"), emptyList())
+        val driver = assignmentState(assignment("D"), emptyList())
+        assertNull(currentAssignment(listOf(trainee)))
+        assertEquals("D", currentAssignment(listOf(trainee, driver))?.id)
+        assertFalse(trainee.canMarkTrips)
+        assertFalse(trainee.canStartShift)
+    }
+
+    @Test
     fun sameNumberAndDayDoNotChangeCurrentWhenCacheOrderChanges() {
         val first = assignmentState(assignment("A").copy(number = "00000000001"), emptyList())
         val second = assignmentState(assignment("B").copy(number = "00000000001"), emptyList())

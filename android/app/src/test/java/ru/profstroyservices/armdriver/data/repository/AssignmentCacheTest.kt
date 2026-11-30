@@ -50,6 +50,15 @@ class AssignmentCacheTest {
     }
 
     @Test
+    fun `adding trainee does not require driver to acknowledge route again`() {
+        val old = assignment.toEntity("driver", 100).copy(ackRequiredVersion = 2)
+        val fresh = assignment.copy(version = 3, trainee = PersonDto("trainee", "Петров Пётр"))
+        val result = updatedAssignment(fresh, old, "driver", 200)!!
+        assertEquals(2, result.ackRequiredVersion)
+        assertEquals("trainee", result.toAssignmentDto().trainee?.id)
+    }
+
+    @Test
     fun `cancelled trip requires acknowledgement and changed unload point is retained`() {
         val old = assignment.toEntity("driver", 100).copy(ackRequiredVersion = 2)
         val changed = assignment.trips.single().copy(status = STATUS_CANCELLED, cancelReason = "Клиент перенёс приёмку", unloadPoint = PointDto(address = "Окуни"))

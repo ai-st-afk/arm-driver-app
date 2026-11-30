@@ -37,6 +37,9 @@ func validateAssignment(a assignmentXML) error {
 	if a.Driver.ID == "" {
 		return errors.New("пустой идентификатор водителя")
 	}
+	if a.Trainee != nil && a.Trainee.ID == "" {
+		return errors.New("пустой идентификатор стажёра")
+	}
 	if a.Vehicle.ID == "" {
 		return errors.New("пустой идентификатор машины")
 	}

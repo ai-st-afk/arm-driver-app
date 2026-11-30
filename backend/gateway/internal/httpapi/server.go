@@ -128,7 +128,11 @@ func (s *Server) receiveAssignment(w http.ResponseWriter, r *http.Request) {
 		reassignedFrom = existingMeta.DriverID
 	}
 
-	meta, saved, err := s.store.SaveAssignment(assignment.ID, assignment.Version, assignment.Driver.ID, body)
+	traineeID := ""
+	if assignment.Trainee != nil && assignment.Trainee.ID != assignment.Driver.ID {
+		traineeID = assignment.Trainee.ID
+	}
+	meta, saved, err := s.store.SaveAssignmentWithTrainee(assignment.ID, assignment.Version, assignment.Driver.ID, traineeID, body)
 	if err != nil {
 		s.logger.ErrorContext(r.Context(), "assignment save failed", "error", err)
 		writeXMLError(w, http.StatusInternalServerError, "не удалось сохранить разнарядку для доставки")
@@ -204,6 +208,30 @@ func (s *Server) receiveAssignment(w http.ResponseWriter, r *http.Request) {
 			DriverID:     reassignedFrom,
 		}); err != nil {
 			s.logger.ErrorContext(r.Context(), "reassign push failed", "error", err, "assignment", assignment.ID, "driver", reassignedFrom)
+		}
+	}
+	if s.cfg.TraineePreview && traineeID != "" && (isNewAssignment || existingMeta.TraineeID != traineeID || existingMeta.Version < assignment.Version) {
+		traineeKind := push.KindTraineeUpdated
+		if isNewAssignment || existingMeta.TraineeID != traineeID {
+			traineeKind = push.KindTraineeNew
+		}
+		if device, err := s.store.GetDevice(traineeID); err == nil && device.TraineeView {
+			if err := s.push.SendAssignment(r.Context(), push.AssignmentNotification{
+				Kind: traineeKind, AssignmentID: assignment.ID, Version: assignment.Version, DriverID: traineeID,
+			}); err != nil {
+				s.logger.ErrorContext(r.Context(), "trainee push failed", "error", err, "assignment", assignment.ID)
+			}
+		} else {
+			s.logger.WarnContext(r.Context(), "trainee push skipped: compatible device not registered", "assignment", assignment.ID, "trainee", traineeID)
+		}
+	}
+	if s.cfg.TraineePreview && existingMeta.TraineeID != "" && existingMeta.TraineeID != traineeID {
+		if device, err := s.store.GetDevice(existingMeta.TraineeID); err == nil && device.TraineeView {
+			if err := s.push.SendAssignment(r.Context(), push.AssignmentNotification{
+				Kind: push.KindTraineeRevoked, AssignmentID: assignment.ID, Version: assignment.Version, DriverID: existingMeta.TraineeID,
+			}); err != nil {
+				s.logger.ErrorContext(r.Context(), "trainee revoke push failed", "error", err, "assignment", assignment.ID)
+			}
 		}
 	}
 
@@ -292,6 +320,7 @@ func (s *Server) registerDevice(w http.ResponseWriter, r *http.Request) {
 		DriverID: device.DriverID,
 		DeviceID: device.DeviceID,
 		FCMToken: device.FCMToken,
+		TraineeView: device.TraineeView,
 	}); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "validation_error", err.Error())
 		return
@@ -321,6 +350,19 @@ func (s *Server) listAssignments(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, "internal_error", "не удалось прочитать разнарядки")
 		return
 	}
+	if s.cfg.TraineePreview && r.Header.Get("X-Client-Capabilities") == "trainee-view" {
+		traineeMetas, traineeErr := s.store.ListAssignmentsForTrainee(driverID, since)
+		if traineeErr != nil {
+			writeJSONError(w, http.StatusInternalServerError, "internal_error", "не удалось прочитать разнарядки стажёра")
+			return
+		}
+		for _, traineeMeta := range traineeMetas {
+			if !slices.ContainsFunc(metas, func(meta storage.AssignmentMeta) bool { return meta.ID == traineeMeta.ID }) {
+				metas = append(metas, traineeMeta)
+			}
+		}
+	}
+	slices.SortFunc(metas, func(a, b storage.AssignmentMeta) int { return b.ReceivedAt.Compare(a.ReceivedAt) })
 
 	assignments := make([]assignmentResponse, 0, len(metas))
 	for _, meta := range metas {
@@ -335,7 +377,9 @@ func (s *Server) listAssignments(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		response := assignmentToResponse(assignment)
-		if meta.DriverID != driverID {
+		if meta.DriverID != driverID && meta.TraineeID == driverID {
+			response.ViewerRole = "trainee"
+		} else if meta.DriverID != driverID {
 			markReassigned(&response)
 		}
 		assignments = append(assignments, response)
@@ -377,6 +421,27 @@ func (s *Server) driverByID(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if s.cfg.TraineePreview && r.Header.Get("X-Client-Capabilities") == "trainee-view" {
+		traineeMetas, err := s.store.ListAssignmentsForTrainee(id, time.Time{})
+		if err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "internal_error", "не удалось прочитать разнарядки стажёра")
+			return
+		}
+		for _, meta := range traineeMetas {
+			raw, _, err := s.store.GetAssignment(meta.ID)
+			if err != nil {
+				continue
+			}
+			var assignment assignmentXML
+			if xml.Unmarshal(raw, &assignment) != nil || assignment.Trainee == nil {
+				continue
+			}
+			if name := strings.TrimSpace(assignment.Trainee.Name); name != "" {
+				writeJSON(w, http.StatusOK, driverResponse{ID: id, Name: name})
+				return
+			}
+		}
+	}
 	writeJSONError(w, http.StatusNotFound, "driver_unknown", "водитель пока неизвестен: от 1С не приходило ни одной его разнарядки")
 }
 
@@ -406,6 +471,21 @@ func (s *Server) assignmentByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response := assignmentToResponse(assignment)
+	if s.cfg.TraineePreview {
+		viewerID := r.URL.Query().Get("driver_id")
+		if viewerID != "" && viewerID != meta.DriverID && viewerID != meta.TraineeID &&
+			!slices.Contains(meta.PreviousDriverIDs, viewerID) {
+			writeJSONError(w, http.StatusForbidden, "forbidden", "разнарядка не назначена этому сотруднику")
+			return
+		}
+	}
+	if viewerID := r.URL.Query().Get("driver_id"); viewerID != "" && meta.TraineeID == viewerID && meta.DriverID != viewerID {
+		if !s.cfg.TraineePreview || r.Header.Get("X-Client-Capabilities") != "trainee-view" {
+			writeJSONError(w, http.StatusForbidden, "forbidden", "просмотр стажёра недоступен")
+			return
+		}
+		response.ViewerRole = "trainee"
+	}
 	// driver_id необязателен (старые версии приложения его не шлют): с ним
 	// прежний водитель получает разнарядку как отменённую, а не чужую.
 	if driverID := r.URL.Query().Get("driver_id"); driverID != "" && meta.DriverID != driverID &&
@@ -460,6 +540,15 @@ func (s *Server) receiveEvents(w http.ResponseWriter, r *http.Request) {
 	if err := validateEvents(events); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "validation_error", err.Error())
 		return
+	}
+	if s.cfg.TraineePreview {
+		for _, event := range req.Events {
+			_, meta, err := s.store.GetAssignment(event.AssignmentID)
+			if err == nil && meta.TraineeID != "" && meta.TraineeID == event.DriverID && meta.DriverID != event.DriverID {
+				writeJSONError(w, http.StatusForbidden, "trainee_read_only", "стажёр не может отправлять события")
+				return
+			}
+		}
 	}
 
 	if s.cfg.OneCBaseURL == "" {
@@ -545,6 +634,13 @@ func (s *Server) uploadDocument(w http.ResponseWriter, r *http.Request) {
 	if photoID == "" || driverID == "" || (assignmentID == "" && tripID == "") {
 		writeJSONError(w, http.StatusBadRequest, "validation_error", "обязательны photo_id, driver_id и идентификатор разнарядки или ездки")
 		return
+	}
+	if s.cfg.TraineePreview && assignmentID != "" {
+		_, assignmentMeta, err := s.store.GetAssignment(assignmentID)
+		if err == nil && assignmentMeta.TraineeID != "" && assignmentMeta.TraineeID == driverID && assignmentMeta.DriverID != driverID {
+			writeJSONError(w, http.StatusForbidden, "trainee_read_only", "стажёр не может отправлять фото")
+			return
+		}
 	}
 	// Необязательные: что на снимке и к какому событию он относится.
 	// Старые версии приложения их не шлют. Значения уходят в заголовки
