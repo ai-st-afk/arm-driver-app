@@ -27,6 +27,8 @@ import ru.profstroyservices.armdriver.data.settings.DriverSettingsRepository
 import ru.profstroyservices.armdriver.data.update.AppUpdater
 import javax.inject.Inject
 import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
 
 sealed interface AssignmentUiState {
     data object Loading : AssignmentUiState
@@ -99,6 +101,7 @@ class AssignmentViewModel @Inject constructor(
     fun onStartShift() = send(EventTypes.NACHALO_SMENY) { it.canStartShiftOn(LocalDate.now(DRIVER_TIME_ZONE)) }
 
     fun onLoadingAction(type: String, reason: String = "") {
+        val occurredAt = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
         val content = uiState.value as? AssignmentUiState.Content ?: return
         val state = content.state
         val task = state.assignment.loadingTask ?: return
@@ -117,7 +120,8 @@ class AssignmentViewModel @Inject constructor(
                     assignmentId = state.id,
                     assignmentVersion = state.assignment.version,
                     slotId = task.slotId,
-                    reason = if (type == EventTypes.NE_VYPOLNIL_POGRUZKU) cleanReason else null
+                    reason = if (type == EventTypes.NE_VYPOLNIL_POGRUZKU) cleanReason else null,
+                    occurredAt = occurredAt
                 )
                 queue.flush()
                 states.refreshOne(state.id)
@@ -126,6 +130,7 @@ class AssignmentViewModel @Inject constructor(
     }
 
     private fun send(type: String, allowed: (AssignmentState) -> Boolean) {
+        val occurredAt = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
         val content = uiState.value as? AssignmentUiState.Content ?: return
         if (content.state.assignment.viewerRole == "trainee" || !allowed(content.state)) return
         if (type == EventTypes.NACHALO_SMENY && updater.blocksNewTrip()) return
@@ -139,7 +144,8 @@ class AssignmentViewModel @Inject constructor(
                 type = type,
                 driverId = driverId,
                 assignmentId = content.state.id,
-                assignmentVersion = content.state.assignment.version
+                assignmentVersion = content.state.assignment.version,
+                occurredAt = occurredAt
             )
             queue.flush()
         }

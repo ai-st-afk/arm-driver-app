@@ -36,8 +36,11 @@ interface PendingEventDao {
     // понять, что действие уже случилось. Удаление тут же "забыло" бы
     // прогресс и открыло кнопку заново — повторное нажатие родило бы
     // новый GUID для уже отправленного события.
-    @Query("UPDATE pending_events SET sent = 1, lastError = NULL WHERE id = :id")
-    suspend fun markSent(id: String)
+    @Query("UPDATE pending_events SET firstAttemptAt = COALESCE(firstAttemptAt, :time) WHERE id IN (:ids)")
+    suspend fun markAttempted(ids: List<String>, time: String)
+
+    @Query("UPDATE pending_events SET sent = 1, lastError = NULL, confirmedAt = :confirmedAt WHERE id = :id")
+    suspend fun markSent(id: String, confirmedAt: String? = null)
 
     // Отбитое 1С событие остаётся в очереди (инвариант 2), но теперь с
     // причиной — её показываем водителю, иначе он видит только счётчик.
@@ -57,7 +60,9 @@ interface PendingEventDao {
     // локально уже нечего, там это факт.
     // Возвращает число изменённых строк — 0 означает «уже отправлено,
     // отменить нельзя».
-    @Query("UPDATE pending_events SET cancelled = 1 WHERE id = :id AND sent = 0")
+    // Если ответ потерялся, 1С уже могла записать факт. Сохраняем событие для
+    // повтора с тем же GUID. Явный отказ 1С по-прежнему можно отменить.
+    @Query("UPDATE pending_events SET cancelled = 1 WHERE id = :id AND sent = 0 AND cancelled = 0 AND (firstAttemptAt IS NULL OR lastError IS NOT NULL)")
     suspend fun markCancelled(id: String): Int
 
     // Кнопка нажата второй раз (двойной тап, пересоздание экрана) не должна

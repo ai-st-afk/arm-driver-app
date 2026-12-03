@@ -19,6 +19,7 @@ import ru.profstroyservices.armdriver.data.db.MIGRATION_9_10
 import ru.profstroyservices.armdriver.data.db.MIGRATION_10_11
 import ru.profstroyservices.armdriver.data.db.MIGRATION_11_12
 import ru.profstroyservices.armdriver.data.db.MIGRATION_12_13
+import ru.profstroyservices.armdriver.data.db.MIGRATION_13_14
 import ru.profstroyservices.armdriver.data.db.PendingEventDao
 import ru.profstroyservices.armdriver.data.db.PendingPhotoDao
 import javax.inject.Singleton
@@ -31,7 +32,7 @@ object DatabaseModule {
     @Singleton
     fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, "arm-driver.db")
-            .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+            .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
             // Схемы 1 и 2 существовали только на машинах разработки — их
             // пересоздаём. Начиная с 3 база переживает обновление приложения,
             // иначе вместе с ней уедет неотправленная очередь событий.

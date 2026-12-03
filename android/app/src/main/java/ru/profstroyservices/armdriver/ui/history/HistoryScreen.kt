@@ -67,7 +67,7 @@ private fun HistoryRow(item: HistoryItemUiState) {
                 textDecoration = if (item.cancelled) TextDecoration.LineThrough else null,
                 color = if (item.cancelled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
             )
-            Text(text = formatEventDateTime(item.time), style = MaterialTheme.typography.bodySmall)
+            Text(text = "Записано ${formatEventDateTime(item.time)}", style = MaterialTheme.typography.bodySmall)
             Text(
                 text = if (item.hasGeoTag) "Геометка записана" else "Геометка не записана",
                 style = MaterialTheme.typography.bodySmall,
@@ -84,7 +84,8 @@ private fun HistoryRow(item: HistoryItemUiState) {
             Text(
                 text = when {
                     item.cancelled -> "отменено водителем"
-                    item.sent -> "отправлено"
+                    item.confirmedAt != null -> "1С подтвердила приём ${formatEventDateTime(item.confirmedAt)}"
+                    item.sent -> "принято 1С"
                     else -> "в очереди"
                 },
                 style = MaterialTheme.typography.bodySmall,

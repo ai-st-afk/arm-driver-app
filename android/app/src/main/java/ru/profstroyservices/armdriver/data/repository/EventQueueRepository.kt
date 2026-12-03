@@ -1,6 +1,8 @@
 package ru.profstroyservices.armdriver.data.repository
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import ru.profstroyservices.armdriver.data.db.PendingEventDao
 import ru.profstroyservices.armdriver.data.db.PendingEventEntity
 import ru.profstroyservices.armdriver.data.db.toEventRequest
@@ -13,12 +15,16 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal const val TRIP_UNDO_WINDOW_MILLIS = 5_000L
+
 @Singleton
 class EventQueueRepository @Inject constructor(
     private val dao: PendingEventDao,
     private val api: GatewayApi,
     private val geoTagProvider: GeoTagProvider
 ) {
+    private val queueLock = Mutex()
+
     fun observeForAssignment(assignmentId: String): Flow<List<PendingEventEntity>> =
         dao.observeForAssignment(assignmentId)
 
@@ -30,7 +36,7 @@ class EventQueueRepository @Inject constructor(
 
     fun observeLastRejected(): Flow<PendingEventEntity?> = dao.observeLastRejected()
 
-    suspend fun resetRejections() = dao.resetRejections()
+    suspend fun resetRejections() = queueLock.withLock { dao.resetRejections() }
 
     // GUID генерируется на телефоне в момент события (инвариант из AGENTS.md),
     // не при последующей отправке. Повторный вызов для уже записанного
@@ -46,20 +52,19 @@ class EventQueueRepository @Inject constructor(
         slotId: String? = null,
         comment: String = "",
         reason: String? = null,
-        reasonCode: String? = null
-    ): String? {
+        reasonCode: String? = null,
+        occurredAt: String = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+    ): String? = queueLock.withLock {
         val duplicate = when {
             type == EventTypes.OZNAKOMLENIE -> dao.existsForVersion(assignmentId, type, assignmentVersion)
             tripId != null && (type == EventTypes.SRYV || type == EventTypes.PRIBYL_NA_RAZGRUZKU) ->
                 dao.existsForTripVersion(assignmentId, type, tripId, assignmentVersion)
             else -> dao.exists(assignmentId, type, tripId)
         }
-        if (duplicate) return null
+        if (duplicate) return@withLock null
         val id = UUID.randomUUID().toString()
-        // Та же точка, где фиксируются GUID и время (инвариант 1) — 1С прямо
-        // запрещает дослать метку к уже отправленному событию задним числом,
-        // так что брать координату нужно именно сейчас, а не при фактической
-        // отправке (та может случиться много позже, в т.ч. офлайн).
+        // Геометка необязательна; её получение ограничено одной секундой,
+        // чтобы отсутствие сети/GMS не задержало локальную запись факта.
         val geoFix = geoTagProvider.lastKnownFix(id)
         dao.insert(
             PendingEventEntity(
@@ -69,7 +74,7 @@ class EventQueueRepository @Inject constructor(
                 assignmentId = assignmentId,
                 tripId = tripId,
                 slotId = slotId,
-                time = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
+                time = occurredAt,
                 comment = comment,
                 reason = reason,
                 reasonCode = reasonCode,
@@ -77,10 +82,13 @@ class EventQueueRepository @Inject constructor(
                 latitude = geoFix?.latitude,
                 longitude = geoFix?.longitude,
                 locationAccuracy = geoFix?.accuracy,
-                locationFixTime = geoFix?.fixTime
+                locationFixTime = geoFix?.fixTime,
+                sendNotBefore = if (type in EventTypes.TRIP_CYCLE) {
+                    System.currentTimeMillis() + TRIP_UNDO_WINDOW_MILLIS
+                } else null
             )
         )
-        return id
+        id
     }
 
     // Кнопка «Отмена» — общий путь и для быстрого отката в снекбаре сразу
@@ -88,7 +96,7 @@ class EventQueueRepository @Inject constructor(
     // удаляется (см. PendingEventEntity.cancelled) — остаётся видно в
     // «Истории» с пометкой «отменено». Возвращает false, если событие уже
     // отправлено в 1С — тогда отменять локально нечего, это уже факт.
-    suspend fun cancelPending(id: String): Boolean = dao.markCancelled(id) > 0
+    suspend fun cancelPending(id: String): Boolean = queueLock.withLock { dao.markCancelled(id) > 0 }
 
     // То же самое, но по типу шага и рейсу — когда конкретный id события
     // уже не под рукой (кнопка «Отмена» открыта позже, не сразу после тапа).
@@ -104,13 +112,26 @@ class EventQueueRepository @Inject constructor(
     // остаётся как есть. Строку не удаляем даже при accepted:true (см.
     // markSent) — она всё ещё нужна для отображения прогресса на экране.
     suspend fun sendPending() {
-        val unsent = dao.getUnsent()
+        val unsent = queueLock.withLock {
+            val now = System.currentTimeMillis()
+            val ready = dao.getUnsent()
+                .sortedBy { OffsetDateTime.parse(it.time).toInstant() }
+                .takeWhile { it.sendNotBefore == null || it.sendNotBefore <= now }
+            val attemptedAt = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+            for (batch in ready.chunked(500)) {
+                dao.markAttempted(batch.map { it.id }, attemptedAt)
+            }
+            ready
+        }
         if (unsent.isEmpty()) return
 
         val response = api.sendEvents(EventsRequest(events = unsent.map { it.toEventRequest() }))
+        val confirmedAt = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+        val ids = unsent.map { it.id }.toSet()
         for (result in response.events) {
+            if (result.id !in ids) continue
             if (result.accepted) {
-                dao.markSent(result.id)
+                dao.markSent(result.id, confirmedAt)
             } else {
                 // Причину отказа 1С присылает вместе с ответом — раньше мы её
                 // выбрасывали, и водитель видел только счётчик «не отправлено».

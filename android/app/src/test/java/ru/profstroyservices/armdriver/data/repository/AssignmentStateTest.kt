@@ -434,6 +434,19 @@ class AssignmentStateTest {
     }
 
     @Test
+    fun offlineTripStepsAdvanceFromLocallyQueuedEvents() {
+        val tripId = "A-t1"
+        val assignment = assignment("A", keysIssued = true).copy(shiftStarted = true)
+        val types = EventTypes.TRIP_CYCLE
+        for (completed in 0..types.size) {
+            val localEvents = types.take(completed).map { event("A", it, tripId, sent = false) }
+            val state = assignmentState(assignment, localEvents)
+            assertEquals(types.getOrNull(completed), state.trips.first().nextAction)
+            types.getOrNull(completed)?.let { assertTrue(state.canMarkTripStep(tripId, it)) }
+        }
+    }
+
+    @Test
     fun currentIsAssignmentInShift() {
         val inShift = assignmentState(
             assignment("A", day = "2026-09-23"),

@@ -98,7 +98,7 @@ private val PrimaryActionHeight = 64.dp
 private val SecondaryActionHeight = 56.dp
 private val CompletedGreen = Color(0xFF2E7D32)
 
-// Совпадает с UNDO_WINDOW_MILLIS во ViewModel: пока снекбар виден, отмена
+// Совпадает с TRIP_UNDO_WINDOW_MILLIS в очереди: в момент показа отмена
 // ещё возможна, событие ещё не отправлено.
 private const val FeedbackAutoDismissMillis = 5_000L
 

@@ -15,6 +15,7 @@ import com.google.android.gms.location.Priority
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -25,9 +26,9 @@ import javax.inject.Singleton
 data class GeoFix(val latitude: Double, val longitude: Double, val accuracy: Int?, val fixTime: String)
 
 // Разовая метка в момент нажатия кнопки — контракт 1С (architecture.md §14,
-// п.9, ответ от 2026-10-08): последняя известная координата ОС, событие её
-// не ждёт (не запрашиваем свежий фикс — это могло бы занять секунды и
-// задержало бы сам факт). Нет разрешения или фикса в принципе — просто
+// п.9, ответ от 2026-10-08): читаем только последнюю известную координату
+// ОС и ограничиваем ожидание, чтобы сохранить факт даже без ответа GMS.
+// Нет разрешения или фикса — просто
 // null: 1С прямо просит не слать 0,0 и не слать пустые элементы вместо
 // отсутствующей метки.
 //
@@ -49,7 +50,11 @@ data class GeoFix(val latitude: Double, val longitude: Double, val accuracy: Int
 // ничего не попадает сами по себе, читаем всё равно через lastLocation() в
 // момент нажатия), а именно поддержание «последней известной ОС» свежей.
 private const val WARM_INTERVAL_MILLIS = 3 * 60 * 1000L
+private const val LAST_LOCATION_TIMEOUT_MILLIS = 1_000L
 private const val TAG = "GeoTagProvider"
+
+internal suspend fun <T> lastKnownWithin(timeoutMillis: Long, read: suspend () -> T?): T? =
+    withTimeoutOrNull(timeoutMillis) { read() }
 
 @Singleton
 class GeoTagProvider @Inject constructor(@ApplicationContext private val context: Context) {
@@ -95,7 +100,7 @@ class GeoTagProvider @Inject constructor(@ApplicationContext private val context
             return null
         }
         val location = try {
-            currentLastLocation()
+            lastKnownWithin(LAST_LOCATION_TIMEOUT_MILLIS) { currentLastLocation() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

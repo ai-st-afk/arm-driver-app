@@ -51,13 +51,13 @@ class MigrationTest {
     }
 
     @Test
-    fun pendingEventAndPhotoSurviveUpgradeTo12() = runBlocking {
+    fun pendingEventAndPhotoSurviveUpgrade() = runBlocking {
         createVersion8()
 
         // Room сверяет схему после миграции с сущностями — ошибка в миграции
         // здесь упадёт так же, как упала бы у водителя при обновлении.
         val db = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+            .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
             .build()
         val photos = db.pendingPhotoDao().getPending()
         val events = db.pendingEventDao().getUnsent()
@@ -69,5 +69,7 @@ class MigrationTest {
         assertNull(photos.single().comment)
         assertEquals(listOf("e1"), events.map { it.id })
         assertNull(events.single().reasonCode)
+        assertNull(events.single().firstAttemptAt)
+        assertNull(events.single().confirmedAt)
     }
 }

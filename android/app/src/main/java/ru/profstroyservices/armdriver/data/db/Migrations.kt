@@ -78,3 +78,11 @@ val MIGRATION_12_13 = object : Migration(12, 13) {
         db.execSQL("ALTER TABLE pending_events ADD COLUMN slotId TEXT")
     }
 }
+
+val MIGRATION_13_14 = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE pending_events ADD COLUMN sendNotBefore INTEGER")
+        db.execSQL("ALTER TABLE pending_events ADD COLUMN firstAttemptAt TEXT")
+        db.execSQL("ALTER TABLE pending_events ADD COLUMN confirmedAt TEXT")
+    }
+}

@@ -4,9 +4,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 // Локальная очередь событий. GUID (id) генерируется на телефоне в момент
-// события (инвариант из AGENTS.md), не тут. Строка живёт, пока событие не
-// подтверждено 1С (accepted: true) — тогда удаляется поштучно, а не всей
-// пачкой по факту HTTP 200 (иначе потеряем отбитые события).
+// события. Подтверждённая 1С строка остаётся в локальной истории.
 @Entity(tableName = "pending_events")
 data class PendingEventEntity(
     @PrimaryKey val id: String,
@@ -41,5 +39,8 @@ data class PendingEventEntity(
     val latitude: Double? = null,
     val longitude: Double? = null,
     val locationAccuracy: Int? = null,
-    val locationFixTime: String? = null
+    val locationFixTime: String? = null,
+    val sendNotBefore: Long? = null,
+    val firstAttemptAt: String? = null,
+    val confirmedAt: String? = null
 )

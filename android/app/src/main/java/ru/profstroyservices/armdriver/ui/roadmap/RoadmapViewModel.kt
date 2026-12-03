@@ -4,8 +4,6 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -34,13 +32,9 @@ import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 
-// Сколько водитель может передумать после нажатия. Дольше держать нельзя:
-// событие должно уехать в 1С как можно раньше, от него зависит выпуск машины.
-private const val UNDO_WINDOW_MILLIS = 5_000L
-
 private val eventTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
-private fun formatEventTime(): String = OffsetDateTime.now().format(eventTimeFormatter)
+private fun formatEventTime(occurredAt: String): String = OffsetDateTime.parse(occurredAt).format(eventTimeFormatter)
 
 private fun actionFeedbackText(type: String): String = when (type) {
     EventTypes.PRIBYL_NA_POGRUZKU -> "Прибыл на погрузку"
@@ -93,8 +87,6 @@ class RoadmapViewModel @Inject constructor(
     private val _feedback = MutableSharedFlow<ActionFeedback>(extraBufferCapacity = 1)
     val feedback: SharedFlow<ActionFeedback> = _feedback.asSharedFlow()
 
-    private var flushJob: Job? = null
-
     init {
         viewModelScope.launch { queue.flush() }
     }
@@ -131,6 +123,7 @@ class RoadmapViewModel @Inject constructor(
     }
 
     fun onTripAction(tripId: String, type: String, comment: String = "") {
+        val occurredAt = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
         if (type == EventTypes.PRIBYL_NA_POGRUZKU && updater.blocksNewTrip()) {
             emitFeedback("Сначала установите обязательное обновление приложения", null)
             return
@@ -142,13 +135,14 @@ class RoadmapViewModel @Inject constructor(
                 emitFeedback("Сначала сфотографируйте машину с четырёх сторон после выдачи ключей", null)
                 return@launch
             }
-            val eventId = enqueue(state, type, tripId, comment.take(500)) ?: return@launch
-            emitFeedback(actionFeedbackText(type), eventId)
-            scheduleFlush()
+            val eventId = enqueue(state, type, tripId, comment.take(500), occurredAt = occurredAt) ?: return@launch
+            emitFeedback("${actionFeedbackText(type)} · сохранено на телефоне", eventId, occurredAt)
+            queue.flushAfterUndoWindow()
         }
     }
 
     fun onTripFailure(tripId: String, reason: String, comment: String, reasonCode: String?, photos: List<CapturedPhoto>) {
+        val occurredAt = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
         val state = markableState()
         val progress = state?.trips?.firstOrNull { it.trip.id == tripId }
         val cleanReason = reason.trim()
@@ -163,7 +157,7 @@ class RoadmapViewModel @Inject constructor(
         }
         viewModelScope.launch {
             val driverId = settings.driverId.first() ?: return@launch
-            val eventId = enqueue(state, EventTypes.SRYV, tripId, comment = cleanComment, reason = cleanReason, reasonCode = reasonCode)
+            val eventId = enqueue(state, EventTypes.SRYV, tripId, comment = cleanComment, reason = cleanReason, reasonCode = reasonCode, occurredAt = occurredAt)
             if (eventId == null) {
                 photos.forEach { File(it.path).delete() }
                 return@launch
@@ -179,8 +173,7 @@ class RoadmapViewModel @Inject constructor(
                 emitFeedback("Фото не сохранилось, повторите отказ", null)
                 return@launch
             }
-            emitFeedback("Не могу выполнить рейс", null)
-            flushJob?.cancel()
+            emitFeedback("Не могу выполнить рейс · сохранено на телефоне", null, occurredAt)
             queue.flush()
         }
     }
@@ -191,9 +184,9 @@ class RoadmapViewModel @Inject constructor(
     // откладывается только отправка.
     fun onUndo(eventId: String) {
         viewModelScope.launch {
-            flushJob?.cancel()
-            eventQueue.cancelPending(eventId)
-            scheduleFlush()
+            if (!eventQueue.cancelPending(eventId)) {
+                emitFeedback("Отправка уже началась, шаг нельзя отменить", null)
+            }
         }
     }
 
@@ -207,18 +200,24 @@ class RoadmapViewModel @Inject constructor(
         val progress = state.trips.find { it.trip.id == trip.id } ?: return
         val lastType = EventTypes.TRIP_CYCLE.lastOrNull { it in progress.doneTypes } ?: return
         viewModelScope.launch {
-            flushJob?.cancel()
             val cancelledId = eventQueue.cancelStep(state.id, trip.id, lastType)
             cancelledId?.let { documents.discardForEvent(it) }
             emitFeedback(
-                if (cancelledId != null) "${actionFeedbackText(lastType)} — отменено" else "Шаг уже отправлен в 1С, отменить нельзя",
+                if (cancelledId != null) "${actionFeedbackText(lastType)} — отменено" else "Отправка уже началась, шаг нельзя отменить",
                 null
             )
-            scheduleFlush()
         }
     }
 
-    private suspend fun enqueue(state: AssignmentState, type: String, tripId: String?, comment: String = "", reason: String? = null, reasonCode: String? = null): String? {
+    private suspend fun enqueue(
+        state: AssignmentState,
+        type: String,
+        tripId: String?,
+        comment: String = "",
+        reason: String? = null,
+        reasonCode: String? = null,
+        occurredAt: String
+    ): String? {
         val driverId = settings.driverId.first() ?: return null
         return eventQueue.enqueue(
             type = type,
@@ -228,22 +227,16 @@ class RoadmapViewModel @Inject constructor(
             tripId = tripId,
             comment = comment,
             reason = reason,
-            reasonCode = reasonCode
+            reasonCode = reasonCode,
+            occurredAt = occurredAt
         )
     }
 
     // tryEmit, а не emit: показ снекбара приостанавливает сборщик, и
     // приостановленная отправка фидбека задержала бы отправку самого
     // события в 1С. Потерять подсказку не страшно, задержать событие — да.
-    private fun emitFeedback(text: String, eventId: String?) {
-        _feedback.tryEmit(ActionFeedback(text = "$text — ${formatEventTime()}", undoEventId = eventId))
+    private fun emitFeedback(text: String, eventId: String?, occurredAt: String = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)) {
+        _feedback.tryEmit(ActionFeedback(text = "$text — ${formatEventTime(occurredAt)}", undoEventId = eventId))
     }
 
-    private fun scheduleFlush() {
-        flushJob?.cancel()
-        flushJob = viewModelScope.launch {
-            delay(UNDO_WINDOW_MILLIS)
-            queue.flush()
-        }
-    }
 }
