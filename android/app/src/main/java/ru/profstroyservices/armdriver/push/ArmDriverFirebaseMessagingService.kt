@@ -63,7 +63,7 @@ class ArmDriverFirebaseMessagingService : FirebaseMessagingService() {
 
         val title = message.notification?.title ?: return
         val body = message.notification?.body ?: ""
-        showNotification(title, body, message.data["type"] in setOf("assignment_new", "trainee_assignment_new"), message.data["assignment_id"])
+        showNotification(title, body, message.data["type"] in setOf("assignment_new", "trainee_assignment_new", "loading_task_new"), message.data["assignment_id"])
     }
 
     private fun showNotification(title: String, body: String, isNew: Boolean, assignmentId: String?) {

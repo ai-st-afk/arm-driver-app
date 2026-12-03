@@ -43,6 +43,7 @@ class EventQueueRepository @Inject constructor(
         assignmentId: String,
         assignmentVersion: Int,
         tripId: String? = null,
+        slotId: String? = null,
         comment: String = "",
         reason: String? = null,
         reasonCode: String? = null
@@ -67,6 +68,7 @@ class EventQueueRepository @Inject constructor(
                 driverId = driverId,
                 assignmentId = assignmentId,
                 tripId = tripId,
+                slotId = slotId,
                 time = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
                 comment = comment,
                 reason = reason,

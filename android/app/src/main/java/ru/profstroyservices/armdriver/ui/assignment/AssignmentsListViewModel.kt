@@ -28,7 +28,10 @@ data class AssignmentSummary(
     val isPending: Boolean,
     // Краткий маршрут виден прямо в списке, включая завтрашнюю разнарядку
     // до ознакомления. Полные адреса и груз — внутри карточки.
-    val tripsSummary: String?
+    val tripsSummary: String?,
+    val isLoadingTask: Boolean = false,
+    val loadingSlotId: String? = null,
+    val loadingPlate: String? = null
 )
 
 // При замене экипажа 1С присылает новую разнарядку рядом со старой.
@@ -77,8 +80,11 @@ fun assignmentsListState(all: List<AssignmentState>): AssignmentsListUiState.Loa
     // во время работы и не должна визуально вытеснить активный маршрут.
     // Остальные — новые дни выезда сверху, внутри дня более живая фаза выше.
     val ordered = all.sortedWith(
-        compareBy<AssignmentState> { it.phase != AssignmentPhase.IN_SHIFT }
+        compareBy<AssignmentState> { it.phase != AssignmentPhase.IN_SHIFT || it.assignment.loadingTask != null }
             .thenByDescending { it.assignment.departureDay }
+            .thenByDescending { it.assignment.loadingTask != null }
+            .thenBy { it.assignment.loadingTask?.slotId ?: "" }
+            .thenByDescending { it.assignment.loadingTask?.attemptNumber ?: 0 }
             .thenBy { it.id != current?.id }
             .thenBy { phaseOrder(it.phase) }
     )
@@ -88,11 +94,16 @@ fun assignmentsListState(all: List<AssignmentState>): AssignmentsListUiState.Loa
                 id = state.id,
                 label = state.label,
                 departureDay = state.assignment.departureDay,
-                statusLabel = if (state.assignment.viewerRole == "trainee") "стажёр · только просмотр" else statusLabel(state),
+                statusLabel = state.assignment.loadingTask?.let { "Погрузка другого ТС · попытка ${it.attemptNumber} · ${it.state}" }
+                    ?: if (state.assignment.viewerRole == "trainee") "стажёр · только просмотр" else statusLabel(state),
                 isCurrent = state.id == current?.id,
-                isPending = state.assignment.viewerRole != "trainee" &&
+                isPending = state.assignment.loadingTask == null && state.assignment.viewerRole != "trainee" &&
                     (state.phase == AssignmentPhase.NEW || state.phase == AssignmentPhase.ACCEPTED),
-                tripsSummary = tripsSummary(state.trips.map { it.trip })
+                tripsSummary = state.assignment.loadingTask?.let { "${state.assignment.vehicle.plate ?: state.assignment.vehicle.name.orEmpty()} · ${it.loadPoint} · ${if (it.role == "Исполнитель") "исполнитель" else "водитель доставки"}" }
+                    ?: tripsSummary(state.trips.map { it.trip }),
+                isLoadingTask = state.assignment.loadingTask != null,
+                loadingSlotId = state.assignment.loadingTask?.slotId,
+                loadingPlate = state.assignment.vehicle.plate
             )
         },
         current = current

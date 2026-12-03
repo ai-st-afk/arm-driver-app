@@ -120,6 +120,10 @@ func (s *Server) receiveAssignment(w http.ResponseWriter, r *http.Request) {
 	// заново запускала бы напоминания «не принята», хотя водитель её принял.
 	_, existingMeta, existsErr := s.store.GetAssignment(assignment.ID)
 	isNewAssignment := errors.Is(existsErr, storage.ErrNotFound)
+	if assignment.LoadingTask != nil && existsErr == nil && assignment.Version <= existingMeta.Version {
+		writeXML(w, http.StatusOK, resultXML{Status: "ok"})
+		return
+	}
 	// 1С: плановая замена экипажа до начала смены — та же разнарядка новой
 	// версией с другим <Водитель>. Для нового водителя это новая задача, для
 	// прежнего — отмена.
@@ -146,6 +150,27 @@ func (s *Server) receiveAssignment(w http.ResponseWriter, r *http.Request) {
 			"version", assignment.Version,
 			"stored_version", meta.Version,
 		)
+		writeXML(w, http.StatusOK, resultXML{Status: "ok"})
+		return
+	}
+	if assignment.LoadingTask != nil {
+		kind := push.KindLoadingUpdated
+		if isNewAssignment {
+			kind = push.KindLoadingNew
+		}
+		if assignment.LoadingTask.State == "Отменена" {
+			kind = push.KindLoadingCancelled
+		}
+		if device, err := s.store.GetDevice(assignment.Driver.ID); err == nil && device.LoadingTaskView {
+			if err := s.push.SendAssignment(r.Context(), push.AssignmentNotification{
+				Kind: kind, AssignmentID: assignment.ID, Version: assignment.Version, DriverID: assignment.Driver.ID,
+			}); err != nil {
+				s.logger.ErrorContext(r.Context(), "loading task push failed", "error", err, "assignment", assignment.ID)
+			}
+		} else {
+			s.logger.WarnContext(r.Context(), "loading task push skipped: compatible device not registered", "assignment", assignment.ID, "driver", assignment.Driver.ID)
+		}
+		s.logger.InfoContext(r.Context(), "loading task accepted", "id", assignment.ID, "version", assignment.Version, "slot", assignment.LoadingTask.SlotID)
 		writeXML(w, http.StatusOK, resultXML{Status: "ok"})
 		return
 	}
@@ -317,10 +342,11 @@ func (s *Server) registerDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.store.SaveDevice(storage.Device{
-		DriverID: device.DriverID,
-		DeviceID: device.DeviceID,
-		FCMToken: device.FCMToken,
-		TraineeView: device.TraineeView,
+		DriverID:        device.DriverID,
+		DeviceID:        device.DeviceID,
+		FCMToken:        device.FCMToken,
+		TraineeView:     device.TraineeView,
+		LoadingTaskView: device.LoadingTaskView,
 	}); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "validation_error", err.Error())
 		return
@@ -350,7 +376,7 @@ func (s *Server) listAssignments(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, "internal_error", "не удалось прочитать разнарядки")
 		return
 	}
-	if s.cfg.TraineePreview && r.Header.Get("X-Client-Capabilities") == "trainee-view" {
+	if s.cfg.TraineePreview && clientSupports(r, "trainee-view") {
 		traineeMetas, traineeErr := s.store.ListAssignmentsForTrainee(driverID, since)
 		if traineeErr != nil {
 			writeJSONError(w, http.StatusInternalServerError, "internal_error", "не удалось прочитать разнарядки стажёра")
@@ -377,6 +403,9 @@ func (s *Server) listAssignments(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		response := assignmentToResponse(assignment)
+		if response.LoadingTask != nil && !clientSupports(r, "loading-task-view") {
+			continue
+		}
 		if meta.DriverID != driverID && meta.TraineeID == driverID {
 			response.ViewerRole = "trainee"
 		} else if meta.DriverID != driverID {
@@ -421,7 +450,7 @@ func (s *Server) driverByID(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if s.cfg.TraineePreview && r.Header.Get("X-Client-Capabilities") == "trainee-view" {
+	if s.cfg.TraineePreview && clientSupports(r, "trainee-view") {
 		traineeMetas, err := s.store.ListAssignmentsForTrainee(id, time.Time{})
 		if err != nil {
 			writeJSONError(w, http.StatusInternalServerError, "internal_error", "не удалось прочитать разнарядки стажёра")
@@ -471,6 +500,10 @@ func (s *Server) assignmentByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response := assignmentToResponse(assignment)
+	if response.LoadingTask != nil && !clientSupports(r, "loading-task-view") {
+		writeJSONError(w, http.StatusForbidden, "unsupported_client", "для задачи погрузки нужно обновить приложение")
+		return
+	}
 	if s.cfg.TraineePreview {
 		viewerID := r.URL.Query().Get("driver_id")
 		if viewerID != "" && viewerID != meta.DriverID && viewerID != meta.TraineeID &&
@@ -480,7 +513,7 @@ func (s *Server) assignmentByID(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if viewerID := r.URL.Query().Get("driver_id"); viewerID != "" && meta.TraineeID == viewerID && meta.DriverID != viewerID {
-		if !s.cfg.TraineePreview || r.Header.Get("X-Client-Capabilities") != "trainee-view" {
+		if !s.cfg.TraineePreview || !clientSupports(r, "trainee-view") {
 			writeJSONError(w, http.StatusForbidden, "forbidden", "просмотр стажёра недоступен")
 			return
 		}
@@ -856,6 +889,15 @@ func (s *Server) authorizedMobile(r *http.Request) bool {
 		return true
 	}
 	return r.Header.Get("X-Auth-Token") == token
+}
+
+func clientSupports(r *http.Request, capability string) bool {
+	for _, value := range strings.Split(r.Header.Get("X-Client-Capabilities"), ",") {
+		if strings.TrimSpace(value) == capability {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) requestLog(next http.Handler) http.Handler {

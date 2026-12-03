@@ -109,6 +109,18 @@ data class AssignmentLinkDto(
 )
 
 @Serializable
+data class LoadingTaskDto(
+    @SerialName("slot_id") val slotId: String,
+    @SerialName("attempt_id") val attemptId: String,
+    @SerialName("attempt_number") val attemptNumber: Int,
+    val role: String,
+    val state: String,
+    @SerialName("load_point") val loadPoint: String,
+    val fact: String? = null,
+    val reason: String? = null
+)
+
+@Serializable
 data class AssignmentDto(
     val id: String,
     val version: Int,
@@ -135,6 +147,7 @@ data class AssignmentDto(
     @SerialName("shift_started_at") val shiftStartedAt: String? = null,
     val replacement: AssignmentLinkDto? = null,
     val basis: AssignmentLinkDto? = null,
+    @SerialName("loading_task") val loadingTask: LoadingTaskDto? = null,
     val trips: List<TripDto> = emptyList(),
     @SerialName("shift_total") val shiftTotal: CargoTotalDto? = null
 )
@@ -149,7 +162,8 @@ data class DeviceRequest(
     @SerialName("driver_id") val driverId: String,
     @SerialName("device_id") val deviceId: String,
     @SerialName("fcm_token") val fcmToken: String,
-    @SerialName("trainee_view") val traineeView: Boolean = true
+    @SerialName("trainee_view") val traineeView: Boolean = true,
+    @SerialName("loading_task_view") val loadingTaskView: Boolean = true
 )
 
 @Serializable
@@ -164,6 +178,7 @@ data class EventRequest(
     @SerialName("driver_id") val driverId: String,
     @SerialName("assignment_id") val assignmentId: String,
     @SerialName("trip_id") val tripId: String? = null,
+    @SerialName("slot_id") val slotId: String? = null,
     val time: String,
     val comment: String = "",
     val reason: String? = null,

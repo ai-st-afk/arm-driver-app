@@ -43,6 +43,39 @@ func validateAssignment(a assignmentXML) error {
 	if a.Vehicle.ID == "" {
 		return errors.New("пустой идентификатор машины")
 	}
+	if task := a.LoadingTask; task != nil {
+		if !guidPattern.MatchString(task.SlotID) || !guidPattern.MatchString(task.AttemptID) || task.AttemptNumber <= 0 {
+			return errors.New("задача погрузки: обязательны GUID слота, GUID попытки и положительный номер попытки")
+		}
+		if task.Role != "Исполнитель" && task.Role != "ВодительДоставки" {
+			return fmt.Errorf("задача погрузки: неизвестная роль %q", task.Role)
+		}
+		if task.Role == "Исполнитель" && a.ID != task.AttemptID {
+			return errors.New("задача погрузки исполнителя: GUID конверта должен совпадать с GUID попытки")
+		}
+		switch task.State {
+		case "Назначена", "Погрузил", "НеВыполнил", "Отменена":
+		default:
+			return fmt.Errorf("задача погрузки: неизвестное состояние %q", task.State)
+		}
+		if len(a.Trips) != 0 || strings.TrimSpace(task.LoadPoint) == "" {
+			return errors.New("задача погрузки: ожидаются пустые Ездки и пункт погрузки")
+		}
+		if task.State == "Назначена" && (task.Fact != "" || task.Reason != "") {
+			return errors.New("назначенная задача погрузки не должна содержать факт или причину")
+		}
+		if task.State != "Назначена" {
+			if _, err := time.Parse(time.RFC3339, task.Fact); err != nil {
+				return fmt.Errorf("задача погрузки: некорректный Факт: %w", err)
+			}
+		}
+		if task.State == "НеВыполнил" && strings.TrimSpace(task.Reason) == "" {
+			return errors.New("задача погрузки: для НеВыполнил обязательна причина")
+		}
+		if len([]rune(task.Reason)) > 500 {
+			return errors.New("задача погрузки: Причина длиннее 500 символов")
+		}
+	}
 	if a.DepartureDay != "" {
 		if _, err := time.Parse(time.DateOnly, a.DepartureDay); err != nil {
 			return fmt.Errorf("некорректная ДатаВыезда: %w", err)
@@ -167,6 +200,21 @@ func validateEvents(batch eventsXML) error {
 		}
 		if event.ReasonCode != "" && event.Type != "Срыв" {
 			return fmt.Errorf("событие %s: КодПричины допустим только для Срыв", event.ID)
+		}
+		if event.Type == "ПогрузилДругуюМашину" || event.Type == "НеВыполнилПогрузку" {
+			if !guidPattern.MatchString(event.SlotID) || event.TripID != "" {
+				return fmt.Errorf("событие %s: для погрузки обязателен GUID слота и не заполняется Ездка", event.ID)
+			}
+			if event.Type == "НеВыполнилПогрузку" && (strings.TrimSpace(event.Reason) == "" || len([]rune(event.Reason)) > 500) {
+				return fmt.Errorf("событие %s: для НеВыполнилПогрузку нужна Причина до 500 символов", event.ID)
+			}
+			if event.Type == "ПогрузилДругуюМашину" && event.Reason != "" {
+				return fmt.Errorf("событие %s: для ПогрузилДругуюМашину Причина не заполняется", event.ID)
+			}
+			continue
+		}
+		if event.SlotID != "" {
+			return fmt.Errorf("событие %s: Слот допустим только для отметки другой машины", event.ID)
 		}
 		if event.ReasonCode != "" && event.ReasonCode != "КлиентНеГотов" && event.ReasonCode != "Качество" && event.ReasonCode != "Прочее" {
 			return fmt.Errorf("событие %s: неизвестный КодПричины: %q", event.ID, event.ReasonCode)

@@ -29,9 +29,21 @@ type assignmentXML struct {
 	Basis          *assignmentLinkXML `xml:"Основание"`
 	Driver         personXML          `xml:"Водитель"`
 	Trainee        *personXML         `xml:"Стажер"`
+	LoadingTask    *loadingTaskXML    `xml:"ЗадачаПогрузки"`
 	Vehicle        vehicleXML         `xml:"Машина"`
 	Trips          []tripXML          `xml:"Ездки>Ездка"`
 	ShiftTotal     *cargoTotalXML     `xml:"ИтогоЗаСмену"`
+}
+
+type loadingTaskXML struct {
+	SlotID        string `xml:"Слот" json:"slot_id"`
+	AttemptID     string `xml:"ИдентификаторПопытки" json:"attempt_id"`
+	AttemptNumber int    `xml:"НомерПопытки" json:"attempt_number"`
+	Role          string `xml:"Роль" json:"role"`
+	State         string `xml:"Состояние" json:"state"`
+	LoadPoint     string `xml:"ПунктПогрузки" json:"load_point"`
+	Fact          string `xml:"Факт" json:"fact,omitempty"`
+	Reason        string `xml:"Причина" json:"reason,omitempty"`
 }
 
 type assignmentLinkXML struct {
@@ -147,7 +159,8 @@ type eventXML struct {
 	Type       string     `xml:"Тип"`
 	DriverID   string     `xml:"Водитель"`
 	Assignment string     `xml:"Разнарядка"`
-	TripID     string     `xml:"Ездка"`
+	TripID     string     `xml:"Ездка,omitempty"`
+	SlotID     string     `xml:"Слот,omitempty"`
 	Time       string     `xml:"Время"`
 	Comment    string     `xml:"Комментарий"`
 	Reason     string     `xml:"Причина,omitempty"`
@@ -204,25 +217,27 @@ type deviceXML struct {
 }
 
 type deviceRequest struct {
-	DriverID string `json:"driver_id"`
-	DeviceID string `json:"device_id"`
-	FCMToken string `json:"fcm_token"`
-	TraineeView bool `json:"trainee_view,omitempty"`
+	DriverID        string `json:"driver_id"`
+	DeviceID        string `json:"device_id"`
+	FCMToken        string `json:"fcm_token"`
+	TraineeView     bool   `json:"trainee_view,omitempty"`
+	LoadingTaskView bool   `json:"loading_task_view,omitempty"`
 }
 
 type assignmentResponse struct {
-	ID           string     `json:"id"`
-	Version      int        `json:"version"`
-	Number       string     `json:"number,omitempty"`
-	DepartureDay string     `json:"departure_day"`
-	Status       string     `json:"status"`
-	CancelReason string     `json:"cancel_reason,omitempty"`
-	Driver       personXML  `json:"driver"`
-	Trainee      *personXML `json:"trainee,omitempty"`
-	ViewerRole   string     `json:"viewer_role,omitempty"`
-	Vehicle      vehicleXML `json:"vehicle"`
-	PlanDepart   string     `json:"plan_depart,omitempty"`
-	PlanReturn   string     `json:"plan_return,omitempty"`
+	ID           string          `json:"id"`
+	Version      int             `json:"version"`
+	Number       string          `json:"number,omitempty"`
+	DepartureDay string          `json:"departure_day"`
+	Status       string          `json:"status"`
+	CancelReason string          `json:"cancel_reason,omitempty"`
+	Driver       personXML       `json:"driver"`
+	Trainee      *personXML      `json:"trainee,omitempty"`
+	ViewerRole   string          `json:"viewer_role,omitempty"`
+	LoadingTask  *loadingTaskXML `json:"loading_task,omitempty"`
+	Vehicle      vehicleXML      `json:"vehicle"`
+	PlanDepart   string          `json:"plan_depart,omitempty"`
+	PlanReturn   string          `json:"plan_return,omitempty"`
 	// Механик выдал ключи — своим АРМ, отдельно от диспетчера. Без этого
 	// "Начать смену" на телефоне недоступна (см. AGENTS.md).
 	KeysIssued     bool               `json:"keys_issued"`
@@ -249,6 +264,7 @@ type eventRequest struct {
 	DriverID     string         `json:"driver_id"`
 	AssignmentID string         `json:"assignment_id"`
 	TripID       string         `json:"trip_id,omitempty"`
+	SlotID       string         `json:"slot_id,omitempty"`
 	Time         string         `json:"time"`
 	Comment      string         `json:"comment,omitempty"`
 	Reason       string         `json:"reason,omitempty"`

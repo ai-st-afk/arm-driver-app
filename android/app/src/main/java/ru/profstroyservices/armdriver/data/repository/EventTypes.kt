@@ -15,6 +15,8 @@ object EventTypes {
     // записанных прежними версиями приложения.
     const val SRYV = "Срыв"
     const val OKONCHANIE_SMENY = "ОкончаниеСмены"
+    const val POGRUZIL_DRUGUYU_MASHINU = "ПогрузилДругуюМашину"
+    const val NE_VYPOLNIL_POGRUZKU = "НеВыполнилПогрузку"
 
     // Порядок цикла кнопок одной ездки (AGENTS.md → «Флоу приложения», п.3).
     val TRIP_CYCLE = listOf(

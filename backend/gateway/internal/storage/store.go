@@ -30,11 +30,12 @@ type AssignmentMeta struct {
 }
 
 type Device struct {
-	DriverID  string    `json:"driver_id"`
-	DeviceID  string    `json:"device_id"`
-	FCMToken  string    `json:"fcm_token"`
-	TraineeView bool     `json:"trainee_view,omitempty"`
-	UpdatedAt time.Time `json:"updated_at"`
+	DriverID        string    `json:"driver_id"`
+	DeviceID        string    `json:"device_id"`
+	FCMToken        string    `json:"fcm_token"`
+	TraineeView     bool      `json:"trainee_view,omitempty"`
+	LoadingTaskView bool      `json:"loading_task_view,omitempty"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 // Reminder — отложенный пуш «разнарядка не принята». 1С присылает разнарядку

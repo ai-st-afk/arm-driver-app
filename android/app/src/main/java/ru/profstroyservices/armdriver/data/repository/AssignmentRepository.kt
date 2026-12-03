@@ -74,6 +74,7 @@ internal fun updatedAssignment(
     updatedAt: Long
 ): CachedAssignmentEntity? {
     if (previous != null && previous.driverId == driverId && assignment.version <= previous.version) return null
+    if (assignment.loadingTask != null) return assignment.toEntity(driverId, updatedAt)
     val freshIds = assignment.trips.map { it.id }.toSet()
     val vanished = previous?.toAssignmentDto()?.trips.orEmpty()
         .filter { it.id !in freshIds }

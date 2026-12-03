@@ -6,12 +6,23 @@ import org.junit.Test
 import ru.profstroyservices.armdriver.data.db.PendingEventEntity
 import ru.profstroyservices.armdriver.data.network.AssignmentDto
 import ru.profstroyservices.armdriver.data.network.AssignmentLinkDto
+import ru.profstroyservices.armdriver.data.network.LoadingTaskDto
 import ru.profstroyservices.armdriver.data.network.PersonDto
 import ru.profstroyservices.armdriver.data.network.VehicleDto
 import ru.profstroyservices.armdriver.data.repository.EventTypes
 import ru.profstroyservices.armdriver.data.repository.assignmentState
 
 class CurrentAssignmentTest {
+    @Test
+    fun `loading card does not announce a new ordinary assignment`() {
+        val shift = assignmentState(assignment("SHIFT", "2026-12-03"), listOf(event("SHIFT", EventTypes.NACHALO_SMENY)))
+        val loading = assignmentState(assignment("LOAD", "2026-12-03").copy(
+            loadingTask = LoadingTaskDto("slot", "LOAD", 1, "Исполнитель", "Назначена", "Завод")
+        ), emptyList())
+        val current = currentWithNewAssignment(listOf(shift, loading))
+        assertEquals("SHIFT", current.state?.id)
+        assertNull(current.newSameDayAssignment)
+    }
     private fun assignment(id: String, day: String) = AssignmentDto(
         id = id,
         version = 1,

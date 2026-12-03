@@ -129,7 +129,9 @@ fun AssignmentScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 AppHeader()
-                if (state.state.assignment.viewerRole == "trainee") {
+                if (state.state.assignment.loadingTask != null) {
+                    LoadingTaskContent(state, viewModel::onLoadingAction)
+                } else if (state.state.assignment.viewerRole == "trainee") {
                     TraineeAssignmentContent(state.state)
                 } else {
                     AssignmentContent(
@@ -151,6 +153,12 @@ fun AssignmentScreen(
 // признак — рядом всегда текст.
 @Composable
 private fun StatusBadge(state: AssignmentState) {
+    if (state.assignment.loadingTask != null) {
+        Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.padding(end = 16.dp)) {
+            Text("Погрузка другого ТС", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
+        }
+        return
+    }
     if (state.assignment.viewerRole == "trainee") {
         Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.padding(end = 16.dp)) {
             Text("Стажёр · просмотр", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall)

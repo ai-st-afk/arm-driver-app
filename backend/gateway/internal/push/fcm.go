@@ -93,7 +93,7 @@ func (s *FCMSender) SendAssignment(ctx context.Context, notification AssignmentN
 	// Android не показывает, если приложение выгружено, а разнарядка в 17:00
 	// приходит именно на выключенный телефон в кармане.
 	channelID := "assignments"
-	if notification.Kind == KindNew {
+	if notification.Kind == KindNew || notification.Kind == KindLoadingNew {
 		channelID = "new_assignments"
 	}
 	payload := map[string]any{

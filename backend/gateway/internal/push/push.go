@@ -13,14 +13,17 @@ import (
 type Kind string
 
 const (
-	KindNew            Kind = "assignment_new"
-	KindUpdated        Kind = "assignment_updated"
-	KindReminder30     Kind = "assignment_reminder_30"
-	KindReminder10     Kind = "assignment_reminder_10"
-	KindCancelled      Kind = "assignment_cancelled"
-	KindTraineeNew     Kind = "trainee_assignment_new"
-	KindTraineeUpdated Kind = "trainee_assignment_updated"
-	KindTraineeRevoked Kind = "trainee_assignment_revoked"
+	KindNew              Kind = "assignment_new"
+	KindUpdated          Kind = "assignment_updated"
+	KindReminder30       Kind = "assignment_reminder_30"
+	KindReminder10       Kind = "assignment_reminder_10"
+	KindCancelled        Kind = "assignment_cancelled"
+	KindTraineeNew       Kind = "trainee_assignment_new"
+	KindTraineeUpdated   Kind = "trainee_assignment_updated"
+	KindTraineeRevoked   Kind = "trainee_assignment_revoked"
+	KindLoadingNew       Kind = "loading_task_new"
+	KindLoadingUpdated   Kind = "loading_task_updated"
+	KindLoadingCancelled Kind = "loading_task_cancelled"
 )
 
 type AssignmentNotification struct {
@@ -42,6 +45,12 @@ func (n AssignmentNotification) Title() string {
 		return "Маршрут стажёра изменён"
 	case KindTraineeRevoked:
 		return "Маршрут стажёра снят"
+	case KindLoadingNew:
+		return "Погрузка другого ТС"
+	case KindLoadingUpdated:
+		return "Погрузка другого ТС: изменение"
+	case KindLoadingCancelled:
+		return "Погрузка другого ТС отменена"
 	case KindUpdated:
 		return "Разнарядка изменена"
 	default:
@@ -61,6 +70,10 @@ func (n AssignmentNotification) Body() string {
 		return "Откройте маршрут для просмотра. Отметки выполняет водитель."
 	case KindTraineeRevoked:
 		return "Вы больше не назначены стажёром в этой разнарядке."
+	case KindLoadingNew, KindLoadingUpdated:
+		return "Откройте карточку погрузки и проверьте состояние задачи."
+	case KindLoadingCancelled:
+		return "Задача погрузки отменена диспетчером."
 	case KindUpdated:
 		// Правки бывают на уровне одной ездки (в т.ч. её отмена) — конкретику
 		// водитель увидит в приложении, тут не гадаем что именно изменилось.

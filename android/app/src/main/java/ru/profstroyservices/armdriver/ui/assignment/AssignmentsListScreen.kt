@@ -160,8 +160,16 @@ private fun AssignmentsList(
                     fontWeight = FontWeight.SemiBold
                 )
             }
-            items(dayAssignments, key = { it.id }) { summary ->
-                AssignmentSummaryCard(summary = summary, onClick = { onSelect(summary.id) })
+            dayAssignments.groupBy { it.loadingSlotId ?: it.id }.forEach { (slotId, group) ->
+                if (group.first().isLoadingTask) {
+                    item(key = "slot-$slotId") {
+                        Text("Погрузка другого ТС · ${group.first().loadingPlate.orEmpty()} · слот ${slotId.take(8)}",
+                            style = MaterialTheme.typography.titleSmall)
+                    }
+                }
+                items(group, key = { it.id }) { summary ->
+                    AssignmentSummaryCard(summary = summary, onClick = { onSelect(summary.id) })
+                }
             }
         }
     }
@@ -185,7 +193,7 @@ private fun AssignmentSummaryCard(summary: AssignmentSummary, onClick: () -> Uni
         border = if (summary.isCurrent) BorderStroke(2.dp, statusActiveColor()) else null
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(text = "Разнарядка № ${summary.label}", style = MaterialTheme.typography.titleMedium)
+            Text(text = if (summary.isLoadingTask) "Погрузка другого ТС" else "Разнарядка № ${summary.label}", style = MaterialTheme.typography.titleMedium)
             Text(
                 text = if (summary.isCurrent) "текущая · ${summary.statusLabel}" else summary.statusLabel,
                 style = MaterialTheme.typography.bodySmall,

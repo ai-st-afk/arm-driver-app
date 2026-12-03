@@ -6,6 +6,7 @@ import org.junit.Test
 import ru.profstroyservices.armdriver.data.db.PendingEventEntity
 import ru.profstroyservices.armdriver.data.network.AssignmentDto
 import ru.profstroyservices.armdriver.data.network.AssignmentLinkDto
+import ru.profstroyservices.armdriver.data.network.LoadingTaskDto
 import ru.profstroyservices.armdriver.data.network.PersonDto
 import ru.profstroyservices.armdriver.data.network.PointDto
 import ru.profstroyservices.armdriver.data.network.TripDto
@@ -15,6 +16,23 @@ import ru.profstroyservices.armdriver.data.repository.assignmentState
 import java.time.LocalDate
 
 class AssignmentsListViewModelTest {
+
+    @Test
+    fun `loading attempts stay together and do not replace current shift`() {
+        val regular = assignmentState(assignment("shift", day = "2026-12-03"),
+            listOf(event("shift", EventTypes.NACHALO_SMENY)))
+        fun loading(id: String, slot: String, attempt: Int) = assignmentState(
+            assignment(id, day = "2026-12-03", trips = emptyList()).copy(
+                loadingTask = LoadingTaskDto(slot, id, attempt, "Исполнитель", "Назначена", "Завод")
+            ), emptyList()
+        )
+        val result = assignmentsListState(listOf(loading("a1", "slot-a", 1), loading("b1", "slot-b", 1),
+            regular, loading("a2", "slot-a", 2)))
+
+        assertEquals("shift", result.current?.id)
+        assertEquals(listOf("shift", "a2", "a1", "b1"), result.assignments.map { it.id })
+        assertTrue(result.assignments.drop(1).all { it.isLoadingTask && !it.isPending })
+    }
 
     private var eventSeq = 0
 

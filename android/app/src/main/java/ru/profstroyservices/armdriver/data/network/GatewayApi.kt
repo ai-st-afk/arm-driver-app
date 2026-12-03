@@ -13,11 +13,11 @@ import retrofit2.http.Query
 
 interface GatewayApi {
 
-    @Headers("X-Client-Capabilities: trainee-view")
+    @Headers("X-Client-Capabilities: trainee-view,loading-task-view")
     @GET("api/mobile/assignments")
     suspend fun getAssignments(@Query("driver_id") driverId: String): AssignmentsListResponse
 
-    @Headers("X-Client-Capabilities: trainee-view")
+    @Headers("X-Client-Capabilities: trainee-view,loading-task-view")
     @GET("api/mobile/assignments/{id}")
     suspend fun getAssignment(@Path("id") id: String, @Query("driver_id") driverId: String): AssignmentDto
 

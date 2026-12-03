@@ -14,6 +14,7 @@ data class PendingEventEntity(
     val driverId: String,
     val assignmentId: String,
     val tripId: String?,
+    val slotId: String? = null,
     val time: String,
     val comment: String,
     val reason: String? = null,

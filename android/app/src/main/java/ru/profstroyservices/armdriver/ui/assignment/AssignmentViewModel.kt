@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import ru.profstroyservices.armdriver.data.repository.AssignmentPhase
 import ru.profstroyservices.armdriver.data.repository.AssignmentPhotoCompletion
 import ru.profstroyservices.armdriver.data.repository.PhotoKind
@@ -35,7 +37,8 @@ sealed interface AssignmentUiState {
         // закончена: активной бывает только одна разнарядка.
         val otherOpenShiftLabel: String?,
         val replacementForDriver: Boolean,
-        val continuesSameDriverShift: Boolean
+        val continuesSameDriverShift: Boolean,
+        val isLatestLoadingAttempt: Boolean
     ) : AssignmentUiState
 }
 
@@ -55,6 +58,7 @@ class AssignmentViewModel @Inject constructor(
     // Первый сетевой запрос ещё идёт — пока разнарядки нет в кэше, это
     // «загрузка», а не «не найдена».
     private val refreshing = MutableStateFlow(true)
+    private val loadingActionMutex = Mutex()
 
     val uiState: StateFlow<AssignmentUiState> =
         combine(states.observeStates(), refreshing) { all, refreshing ->
@@ -63,11 +67,16 @@ class AssignmentViewModel @Inject constructor(
                 state != null -> AssignmentUiState.Content(
                     state = state,
                     otherOpenShiftLabel = all
-                        .firstOrNull { it.id != assignmentId && it.phase == AssignmentPhase.IN_SHIFT }
+                        .firstOrNull { it.id != assignmentId && it.assignment.loadingTask == null && it.phase == AssignmentPhase.IN_SHIFT }
                         ?.label,
                     replacementForDriver = all.any { it.id == state.assignment.replacement?.id &&
                         it.assignment.driver.id == state.assignment.driver.id },
-                    continuesSameDriverShift = sameDriverReplacement(state, all)
+                    continuesSameDriverShift = sameDriverReplacement(state, all),
+                    isLatestLoadingAttempt = state.assignment.loadingTask?.let { task ->
+                        all.none { other -> other.assignment.loadingTask?.let {
+                            it.slotId == task.slotId && it.attemptNumber > task.attemptNumber
+                        } == true }
+                    } ?: true
                 )
                 refreshing -> AssignmentUiState.Loading
                 else -> AssignmentUiState.Error("Нет связи и нет сохранённой разнарядки. Проверьте интернет.")
@@ -88,6 +97,33 @@ class AssignmentViewModel @Inject constructor(
     }
 
     fun onStartShift() = send(EventTypes.NACHALO_SMENY) { it.canStartShiftOn(LocalDate.now(DRIVER_TIME_ZONE)) }
+
+    fun onLoadingAction(type: String, reason: String = "") {
+        val content = uiState.value as? AssignmentUiState.Content ?: return
+        val state = content.state
+        val task = state.assignment.loadingTask ?: return
+        if (!content.isLatestLoadingAttempt || task.role != "Исполнитель" || task.state != "Назначена" ||
+            state.loadingAction != null || state.assignment.status == "Отменена" || updater.blocksNewTrip()) return
+        if (type !in setOf(EventTypes.POGRUZIL_DRUGUYU_MASHINU, EventTypes.NE_VYPOLNIL_POGRUZKU)) return
+        val cleanReason = reason.trim()
+        if (type == EventTypes.NE_VYPOLNIL_POGRUZKU && (cleanReason.isEmpty() || cleanReason.length > 500)) return
+        viewModelScope.launch {
+            loadingActionMutex.withLock {
+                if (states.observeState(state.id).first()?.loadingAction != null) return@withLock
+                val driverId = settings.driverId.first() ?: return@withLock
+                eventQueue.enqueue(
+                    type = type,
+                    driverId = driverId,
+                    assignmentId = state.id,
+                    assignmentVersion = state.assignment.version,
+                    slotId = task.slotId,
+                    reason = if (type == EventTypes.NE_VYPOLNIL_POGRUZKU) cleanReason else null
+                )
+                queue.flush()
+                states.refreshOne(state.id)
+            }
+        }
+    }
 
     private fun send(type: String, allowed: (AssignmentState) -> Boolean) {
         val content = uiState.value as? AssignmentUiState.Content ?: return

@@ -66,7 +66,8 @@ data class AssignmentState(
     // для текста на экране; отмена ездки не закрывает смену.
     val hasTripsCancelledByDispatcher: Boolean = false,
     // Когда данные последний раз реально пришли с шлюза — «Обновлено в HH:MM».
-    val updatedAt: Long? = null
+    val updatedAt: Long? = null,
+    val loadingAction: PendingEventEntity? = null
 ) {
     val id: String get() = assignment.id
     val label: String get() = assignment.number ?: assignment.id
@@ -79,7 +80,7 @@ data class AssignmentState(
     val activeTrip: TripProgress? get() = if (cancelledByDispatcher || replaced) null else
         trips.firstOrNull { !it.isResolved && !it.returnedAfterFailure }
             ?: trips.firstOrNull { !it.isResolved }
-    val canMarkTrips: Boolean get() = assignment.viewerRole != "trainee" && phase == AssignmentPhase.IN_SHIFT && !cancelledByDispatcher &&
+    val canMarkTrips: Boolean get() = assignment.loadingTask == null && assignment.viewerRole != "trainee" && phase == AssignmentPhase.IN_SHIFT && !cancelledByDispatcher &&
         (!assignment.shiftStarted || assignment.keysIssued)
     fun canMarkTripStep(tripId: String, type: String): Boolean {
         if (!canMarkTrips) return false
@@ -90,7 +91,7 @@ data class AssignmentState(
     }
     // Механик ещё не выдал ключи своим АРМ — "Начать смену" недоступна,
     // даже если разнарядка принята (нововведение 2026-10-13).
-    val canStartShift: Boolean get() = assignment.viewerRole != "trainee" && phase == AssignmentPhase.ACCEPTED && assignment.keysIssued
+    val canStartShift: Boolean get() = assignment.loadingTask == null && assignment.viewerRole != "trainee" && phase == AssignmentPhase.ACCEPTED && assignment.keysIssued
     fun canStartShiftOn(today: LocalDate): Boolean = canStartShift &&
         runCatching { LocalDate.parse(assignment.departureDay) }.getOrNull() == today
 }
@@ -162,7 +163,9 @@ fun assignmentState(
         shiftStartedAt = shiftStartedAt,
         needsReacknowledge = !ackCurrent && acks.isNotEmpty(),
         changedUnloadTripIds = changedUnloadTripIds,
-        hasTripsCancelledByDispatcher = trips.any { it.isCancelled }
+        hasTripsCancelledByDispatcher = trips.any { it.isCancelled },
+        loadingAction = events.lastOrNull { it.assignmentId == assignment.id && !it.cancelled &&
+            (it.type == EventTypes.POGRUZIL_DRUGUYU_MASHINU || it.type == EventTypes.NE_VYPOLNIL_POGRUZKU) }
     )
 }
 
@@ -177,7 +180,7 @@ fun sameDriverReplacement(state: AssignmentState, states: List<AssignmentState>)
 // При равных дате/номере или времени начала выбираем по GUID: INSERT OR
 // REPLACE в Room меняет порядок строк, который не должен переключать рейсы.
 fun currentAssignment(states: List<AssignmentState>): AssignmentState? {
-    val work = states.filter { it.assignment.viewerRole != "trainee" }
+    val work = states.filter { it.assignment.viewerRole != "trainee" && it.assignment.loadingTask == null }
     val inShift = work.filter { it.phase == AssignmentPhase.IN_SHIFT }
     val inherited = inShift.filter { it.assignment.shiftStarted && sameDriverReplacement(it, work) }
     val latestInherited = inherited.filter { candidate ->
