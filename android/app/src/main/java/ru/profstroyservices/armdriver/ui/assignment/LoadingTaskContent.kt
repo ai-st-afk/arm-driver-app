@@ -27,7 +27,7 @@ fun LoadingTaskContent(content: AssignmentUiState.Content, onAction: (String, St
     var reasonDialog by remember(assignment.id) { mutableStateOf(false) }
     var reason by remember(assignment.id) { mutableStateOf("") }
     val action = content.state.loadingAction
-    val canAct = task.role == "Исполнитель" && task.state == "Назначена" &&
+    val canAct = !assignment.isReadOnly && task.role == "Исполнитель" && task.state == "Назначена" &&
         assignment.status != "Отменена" && content.isLatestLoadingAttempt && action == null
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -35,7 +35,7 @@ fun LoadingTaskContent(content: AssignmentUiState.Content, onAction: (String, St
         Text("Машина: ${assignment.vehicle.plate ?: assignment.vehicle.name.orEmpty()}", style = MaterialTheme.typography.titleLarge)
         Text("Пункт погрузки: ${task.loadPoint}", style = MaterialTheme.typography.bodyLarge)
         Text("Попытка №${task.attemptNumber} · ${task.state}")
-        Text(if (task.role == "Исполнитель") "Вы назначены исполнителем" else "Информация для водителя доставки")
+        Text(if (assignment.isReadOnly) "Только просмотр" else if (task.role == "Исполнитель") "Вы назначены исполнителем" else "Информация для водителя доставки")
         task.fact?.takeIf { it.isNotBlank() }?.let { Text("Время: $it") }
         task.reason?.takeIf { it.isNotBlank() }?.let { Text("Причина: $it") }
         assignment.cancelReason?.takeIf { it.isNotBlank() }?.let { Text("Причина отмены: $it") }

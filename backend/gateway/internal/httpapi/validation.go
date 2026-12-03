@@ -40,6 +40,11 @@ func validateAssignment(a assignmentXML) error {
 	if a.Trainee != nil && a.Trainee.ID == "" {
 		return errors.New("пустой идентификатор стажёра")
 	}
+	for _, driver := range a.AdditionalDrivers {
+		if !guidPattern.MatchString(driver.ID) {
+			return errors.New("некорректный идентификатор дополнительного водителя")
+		}
+	}
 	if a.Vehicle.ID == "" {
 		return errors.New("пустой идентификатор машины")
 	}

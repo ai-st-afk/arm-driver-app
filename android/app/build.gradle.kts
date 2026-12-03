@@ -47,8 +47,8 @@ android {
         applicationId = "ru.profstroyservices.armdriver"
         minSdk = 29
         targetSdk = 35
-        versionCode = if (buildTarget == "test3") 63 else 60
-        versionName = if (buildTarget == "test3") "0.9.23-test3" else "0.9.20"
+        versionCode = if (buildTarget == "test3") 64 else 60
+        versionName = if (buildTarget == "test3") "0.9.24-test3" else "0.9.20"
         manifestPlaceholders["appLabel"] =
             if (buildTarget == "test3") "АРМ водителя (ТЕСТ)" else "АРМ водителя"
 

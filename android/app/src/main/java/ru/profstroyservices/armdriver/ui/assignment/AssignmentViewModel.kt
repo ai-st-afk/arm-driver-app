@@ -1,5 +1,7 @@
 package ru.profstroyservices.armdriver.ui.assignment
 
+import retrofit2.HttpException
+
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -60,16 +62,17 @@ class AssignmentViewModel @Inject constructor(
     // Первый сетевой запрос ещё идёт — пока разнарядки нет в кэше, это
     // «загрузка», а не «не найдена».
     private val refreshing = MutableStateFlow(true)
+    private val unavailable = MutableStateFlow(false)
     private val loadingActionMutex = Mutex()
 
     val uiState: StateFlow<AssignmentUiState> =
-        combine(states.observeStates(), refreshing) { all, refreshing ->
+        combine(states.observeStates(), refreshing, unavailable) { all, refreshing, unavailable ->
             val state = all.firstOrNull { it.id == assignmentId }
             when {
                 state != null -> AssignmentUiState.Content(
                     state = state,
                     otherOpenShiftLabel = all
-                        .firstOrNull { it.id != assignmentId && it.assignment.loadingTask == null && it.phase == AssignmentPhase.IN_SHIFT }
+                        .firstOrNull { it.id != assignmentId && !it.assignment.isReadOnly && it.assignment.loadingTask == null && it.phase == AssignmentPhase.IN_SHIFT }
                         ?.label,
                     replacementForDriver = all.any { it.id == state.assignment.replacement?.id &&
                         it.assignment.driver.id == state.assignment.driver.id },
@@ -81,6 +84,7 @@ class AssignmentViewModel @Inject constructor(
                     } ?: true
                 )
                 refreshing -> AssignmentUiState.Loading
+                unavailable -> AssignmentUiState.Error("Разнарядка больше недоступна на этом телефоне.")
                 else -> AssignmentUiState.Error("Нет связи и нет сохранённой разнарядки. Проверьте интернет.")
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AssignmentUiState.Loading)
@@ -89,7 +93,8 @@ class AssignmentViewModel @Inject constructor(
     // версия должна быть видна без перезапуска.
     fun refresh() {
         viewModelScope.launch {
-            states.refreshOne(assignmentId)
+            val error = states.refreshOne(assignmentId).exceptionOrNull()
+            unavailable.value = error is HttpException && error.code() == 403
             refreshing.value = false
         }
     }
@@ -105,7 +110,7 @@ class AssignmentViewModel @Inject constructor(
         val content = uiState.value as? AssignmentUiState.Content ?: return
         val state = content.state
         val task = state.assignment.loadingTask ?: return
-        if (!content.isLatestLoadingAttempt || task.role != "Исполнитель" || task.state != "Назначена" ||
+        if (state.assignment.isReadOnly || !content.isLatestLoadingAttempt || task.role != "Исполнитель" || task.state != "Назначена" ||
             state.loadingAction != null || state.assignment.status == "Отменена" || updater.blocksNewTrip()) return
         if (type !in setOf(EventTypes.POGRUZIL_DRUGUYU_MASHINU, EventTypes.NE_VYPOLNIL_POGRUZKU)) return
         val cleanReason = reason.trim()
@@ -132,7 +137,7 @@ class AssignmentViewModel @Inject constructor(
     private fun send(type: String, allowed: (AssignmentState) -> Boolean) {
         val occurredAt = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
         val content = uiState.value as? AssignmentUiState.Content ?: return
-        if (content.state.assignment.viewerRole == "trainee" || !allowed(content.state)) return
+        if (content.state.assignment.isReadOnly || !allowed(content.state)) return
         if (type == EventTypes.NACHALO_SMENY && updater.blocksNewTrip()) return
         if (type == EventTypes.NACHALO_SMENY && content.continuesSameDriverShift) return
         if (type == EventTypes.NACHALO_SMENY && content.otherOpenShiftLabel != null) return

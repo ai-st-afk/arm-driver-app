@@ -1,5 +1,7 @@
 package ru.profstroyservices.armdriver.data.repository
 
+import retrofit2.HttpException
+
 import ru.profstroyservices.armdriver.data.db.CachedAssignmentDao
 import ru.profstroyservices.armdriver.data.db.toAssignmentDto
 import ru.profstroyservices.armdriver.data.db.toEntity
@@ -59,8 +61,16 @@ class AssignmentRepository @Inject constructor(
     // к чужому водителю.
     suspend fun getById(assignmentId: String, driverId: String): AssignmentDto = withContext(Dispatchers.Default) {
         mutationMutex.withLock {
-            val assignment = api.getAssignment(assignmentId, driverId)
-            updatedAssignment(assignment, cache.getById(assignmentId), driverId, System.currentTimeMillis())
+            val previous = cache.getById(assignmentId)
+            val assignment = try {
+                api.getAssignment(assignmentId, driverId)
+            } catch (error: HttpException) {
+                if (error.code() == 403 && previous?.driverId == driverId && previous.toAssignmentDto().isReadOnly) {
+                    cache.deleteForDriver(assignmentId, driverId)
+                }
+                throw error
+            }
+            updatedAssignment(assignment, previous, driverId, System.currentTimeMillis())
                 ?.let { cache.upsert(it) }
             assignment
         }
@@ -86,6 +96,7 @@ internal fun updatedAssignment(
     val routeChanged = old != null && old.copy(
         version = assignment.version,
         trainee = assignment.trainee,
+        additionalDrivers = assignment.additionalDrivers,
         viewerRole = assignment.viewerRole,
         keysIssued = assignment.keysIssued,
         keysIssuedAt = assignment.keysIssuedAt,

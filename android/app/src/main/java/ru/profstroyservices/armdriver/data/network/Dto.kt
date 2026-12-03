@@ -130,6 +130,7 @@ data class AssignmentDto(
     @SerialName("cancel_reason") val cancelReason: String? = null,
     val driver: PersonDto,
     val trainee: PersonDto? = null,
+    @SerialName("additional_drivers") val additionalDrivers: List<PersonDto> = emptyList(),
     @SerialName("viewer_role") val viewerRole: String = "driver",
     val vehicle: VehicleDto,
     @SerialName("plan_depart") val planDepart: String? = null,
@@ -150,7 +151,9 @@ data class AssignmentDto(
     @SerialName("loading_task") val loadingTask: LoadingTaskDto? = null,
     val trips: List<TripDto> = emptyList(),
     @SerialName("shift_total") val shiftTotal: CargoTotalDto? = null
-)
+) {
+    val isReadOnly: Boolean get() = viewerRole != "driver"
+}
 
 @Serializable
 data class AssignmentsListResponse(

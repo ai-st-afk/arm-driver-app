@@ -17,7 +17,7 @@ import ru.profstroyservices.armdriver.ui.components.formatTime
 import ru.profstroyservices.armdriver.ui.components.pointLabel
 
 @Composable
-fun TraineeAssignmentContent(state: AssignmentState) {
+fun ReadOnlyAssignmentContent(state: AssignmentState) {
     val assignment = state.assignment
     Text("Разнарядка № ${state.label}", style = MaterialTheme.typography.headlineSmall)
     Text("Маршрут для просмотра. Отметки и фото отправляет водитель.", style = MaterialTheme.typography.bodyMedium)

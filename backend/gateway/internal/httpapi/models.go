@@ -17,22 +17,23 @@ type assignmentXML struct {
 	// откажется парсить, если 1С отдаст регистр/формат не строго "true"/
 	// "false". Старые разнарядки без этого элемента — пустая строка,
 	// что ниже превращается в false (механик ключи не выдавал).
-	KeysIssued     string             `xml:"КлючиВыданы"`
-	KeysIssuedAt   string             `xml:"ВремяВыдачиКлючей"`
-	KeysAccepted   string             `xml:"КлючиПриняты"`
-	KeysAcceptedAt string             `xml:"ВремяПриемаКлючей"`
-	ShiftClosed    string             `xml:"СменаЗакрыта"`
-	ShiftClosedAt  string             `xml:"ВремяЗакрытияСмены"`
-	ShiftStarted   string             `xml:"СменаНачата"`
-	ShiftStartedAt string             `xml:"ВремяНачалаСмены"`
-	Replacement    *assignmentLinkXML `xml:"Замена"`
-	Basis          *assignmentLinkXML `xml:"Основание"`
-	Driver         personXML          `xml:"Водитель"`
-	Trainee        *personXML         `xml:"Стажер"`
-	LoadingTask    *loadingTaskXML    `xml:"ЗадачаПогрузки"`
-	Vehicle        vehicleXML         `xml:"Машина"`
-	Trips          []tripXML          `xml:"Ездки>Ездка"`
-	ShiftTotal     *cargoTotalXML     `xml:"ИтогоЗаСмену"`
+	KeysIssued        string             `xml:"КлючиВыданы"`
+	KeysIssuedAt      string             `xml:"ВремяВыдачиКлючей"`
+	KeysAccepted      string             `xml:"КлючиПриняты"`
+	KeysAcceptedAt    string             `xml:"ВремяПриемаКлючей"`
+	ShiftClosed       string             `xml:"СменаЗакрыта"`
+	ShiftClosedAt     string             `xml:"ВремяЗакрытияСмены"`
+	ShiftStarted      string             `xml:"СменаНачата"`
+	ShiftStartedAt    string             `xml:"ВремяНачалаСмены"`
+	Replacement       *assignmentLinkXML `xml:"Замена"`
+	Basis             *assignmentLinkXML `xml:"Основание"`
+	Driver            personXML          `xml:"Водитель"`
+	Trainee           *personXML         `xml:"Стажер"`
+	AdditionalDrivers []personXML        `xml:"ДополнительныеВодители>Участник"`
+	LoadingTask       *loadingTaskXML    `xml:"ЗадачаПогрузки"`
+	Vehicle           vehicleXML         `xml:"Машина"`
+	Trips             []tripXML          `xml:"Ездки>Ездка"`
+	ShiftTotal        *cargoTotalXML     `xml:"ИтогоЗаСмену"`
 }
 
 type loadingTaskXML struct {
@@ -225,19 +226,20 @@ type deviceRequest struct {
 }
 
 type assignmentResponse struct {
-	ID           string          `json:"id"`
-	Version      int             `json:"version"`
-	Number       string          `json:"number,omitempty"`
-	DepartureDay string          `json:"departure_day"`
-	Status       string          `json:"status"`
-	CancelReason string          `json:"cancel_reason,omitempty"`
-	Driver       personXML       `json:"driver"`
-	Trainee      *personXML      `json:"trainee,omitempty"`
-	ViewerRole   string          `json:"viewer_role,omitempty"`
-	LoadingTask  *loadingTaskXML `json:"loading_task,omitempty"`
-	Vehicle      vehicleXML      `json:"vehicle"`
-	PlanDepart   string          `json:"plan_depart,omitempty"`
-	PlanReturn   string          `json:"plan_return,omitempty"`
+	ID                string          `json:"id"`
+	Version           int             `json:"version"`
+	Number            string          `json:"number,omitempty"`
+	DepartureDay      string          `json:"departure_day"`
+	Status            string          `json:"status"`
+	CancelReason      string          `json:"cancel_reason,omitempty"`
+	Driver            personXML       `json:"driver"`
+	Trainee           *personXML      `json:"trainee,omitempty"`
+	AdditionalDrivers []personXML     `json:"additional_drivers,omitempty"`
+	ViewerRole        string          `json:"viewer_role,omitempty"`
+	LoadingTask       *loadingTaskXML `json:"loading_task,omitempty"`
+	Vehicle           vehicleXML      `json:"vehicle"`
+	PlanDepart        string          `json:"plan_depart,omitempty"`
+	PlanReturn        string          `json:"plan_return,omitempty"`
 	// Механик выдал ключи — своим АРМ, отдельно от диспетчера. Без этого
 	// "Начать смену" на телефоне недоступна (см. AGENTS.md).
 	KeysIssued     bool               `json:"keys_issued"`

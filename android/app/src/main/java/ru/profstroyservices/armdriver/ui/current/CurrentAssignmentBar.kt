@@ -47,7 +47,7 @@ fun currentWithNewAssignment(all: List<AssignmentState>): CurrentAssignment {
     }?.let { open ->
         all.firstOrNull {
             it.id != open.id && it.assignment.departureDay == open.assignment.departureDay &&
-                it.assignment.loadingTask == null &&
+                !it.assignment.isReadOnly && it.assignment.loadingTask == null &&
                 it.phase == AssignmentPhase.NEW
         }
     }

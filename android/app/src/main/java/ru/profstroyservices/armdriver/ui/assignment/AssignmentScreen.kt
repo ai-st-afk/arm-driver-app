@@ -131,8 +131,8 @@ fun AssignmentScreen(
                 AppHeader()
                 if (state.state.assignment.loadingTask != null) {
                     LoadingTaskContent(state, viewModel::onLoadingAction)
-                } else if (state.state.assignment.viewerRole == "trainee") {
-                    TraineeAssignmentContent(state.state)
+                } else if (state.state.assignment.isReadOnly) {
+                    ReadOnlyAssignmentContent(state.state)
                 } else {
                     AssignmentContent(
                         content = state,
@@ -159,9 +159,9 @@ private fun StatusBadge(state: AssignmentState) {
         }
         return
     }
-    if (state.assignment.viewerRole == "trainee") {
+    if (state.assignment.isReadOnly) {
         Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.padding(end = 16.dp)) {
-            Text("Стажёр · просмотр", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
+            Text(if (state.assignment.viewerRole == "trainee") "Стажёр · просмотр" else "Дополнительный водитель · просмотр", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
         }
         return
     }

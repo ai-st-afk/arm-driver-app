@@ -213,7 +213,12 @@ fun RoadmapScreen(
                     modifier = Modifier.padding(20.dp)
                 )
 
-                is RoadmapUiState.Content -> RoadmapList(
+                is RoadmapUiState.Content -> if (state.state.assignment.isReadOnly) {
+                    Text(
+                        text = "Разнарядка доступна для просмотра на вкладке «Разнарядка».",
+                        modifier = Modifier.padding(20.dp)
+                    )
+                } else RoadmapList(
                     state = state.state,
                     keysPhotoDone = PhotoKind.VEHICLE_KEYS in completedPhotos,
                     photoViewModel = photoViewModel,

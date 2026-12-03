@@ -27,6 +27,18 @@ class AssignmentStateTest {
     }
 
     @Test
+    fun additionalDriverCannotActEvenWhenTheShiftIsInProgress() {
+        val preview = assignmentState(
+            assignment("P", keysIssued = true).copy(viewerRole = "additional_driver", shiftStarted = true),
+            emptyList()
+        )
+        assertFalse(preview.canMarkTrips)
+        assertFalse(preview.canMarkTripStep("P-t1", EventTypes.PRIBYL_NA_POGRUZKU))
+        assertFalse(preview.canStartShift)
+        assertNull(currentAssignment(listOf(preview)))
+    }
+
+    @Test
     fun sameNumberAndDayDoNotChangeCurrentWhenCacheOrderChanges() {
         val first = assignmentState(assignment("A").copy(number = "00000000001"), emptyList())
         val second = assignmentState(assignment("B").copy(number = "00000000001"), emptyList())

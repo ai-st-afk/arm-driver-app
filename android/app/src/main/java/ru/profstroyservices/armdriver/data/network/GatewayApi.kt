@@ -13,14 +13,15 @@ import retrofit2.http.Query
 
 interface GatewayApi {
 
-    @Headers("X-Client-Capabilities: trainee-view,loading-task-view")
+    @Headers("X-Client-Capabilities: trainee-view,loading-task-view,additional-driver-view")
     @GET("api/mobile/assignments")
     suspend fun getAssignments(@Query("driver_id") driverId: String): AssignmentsListResponse
 
-    @Headers("X-Client-Capabilities: trainee-view,loading-task-view")
+    @Headers("X-Client-Capabilities: trainee-view,loading-task-view,additional-driver-view")
     @GET("api/mobile/assignments/{id}")
     suspend fun getAssignment(@Path("id") id: String, @Query("driver_id") driverId: String): AssignmentDto
 
+    @Headers("X-Client-Capabilities: additional-driver-view")
     @POST("api/mobile/devices")
     suspend fun registerDevice(@Body request: DeviceRequest): DeviceResponse
 
@@ -42,7 +43,7 @@ interface GatewayApi {
         @Part photo: MultipartBody.Part
     ): DocumentUploadResponse
 
-    @Headers("X-Client-Capabilities: trainee-view")
+    @Headers("X-Client-Capabilities: trainee-view,additional-driver-view")
     @GET("api/mobile/drivers/{id}")
     suspend fun getDriver(@Path("id") id: String): DriverDto
 

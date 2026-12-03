@@ -17,12 +17,13 @@ type Store struct {
 }
 
 type AssignmentMeta struct {
-	ID          string    `json:"id"`
-	Version     int       `json:"version"`
-	DriverID    string    `json:"driver_id"`
-	TraineeID   string    `json:"trainee_id,omitempty"`
-	ReceivedAt  time.Time `json:"received_at"`
-	ContentPath string    `json:"content_path"`
+	ID                  string    `json:"id"`
+	Version             int       `json:"version"`
+	DriverID            string    `json:"driver_id"`
+	TraineeID           string    `json:"trainee_id,omitempty"`
+	AdditionalDriverIDs []string  `json:"additional_driver_ids,omitempty"`
+	ReceivedAt          time.Time `json:"received_at"`
+	ContentPath         string    `json:"content_path"`
 	// Водители, у которых эта разнарядка была раньше (1С: плановая замена
 	// экипажа — та же разнарядка новой версией с другим <Водитель>). Им она
 	// отдаётся как отменённая, иначе молча пропала бы из их выдачи.
@@ -30,12 +31,13 @@ type AssignmentMeta struct {
 }
 
 type Device struct {
-	DriverID        string    `json:"driver_id"`
-	DeviceID        string    `json:"device_id"`
-	FCMToken        string    `json:"fcm_token"`
-	TraineeView     bool      `json:"trainee_view,omitempty"`
-	LoadingTaskView bool      `json:"loading_task_view,omitempty"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	DriverID             string    `json:"driver_id"`
+	DeviceID             string    `json:"device_id"`
+	FCMToken             string    `json:"fcm_token"`
+	TraineeView          bool      `json:"trainee_view,omitempty"`
+	AdditionalDriverView bool      `json:"additional_driver_view,omitempty"`
+	LoadingTaskView      bool      `json:"loading_task_view,omitempty"`
+	UpdatedAt            time.Time `json:"updated_at"`
 }
 
 // Reminder — отложенный пуш «разнарядка не принята». 1С присылает разнарядку
@@ -99,16 +101,17 @@ func New(dir string) (*Store, error) {
 }
 
 func (s *Store) SaveAssignment(id string, version int, driverID string, raw []byte) (AssignmentMeta, bool, error) {
-	return s.SaveAssignmentWithTrainee(id, version, driverID, "", raw)
+	meta, _, _, err := s.SaveAssignmentWithRecipients(id, version, driverID, "", nil, raw)
+	return meta, err == nil && meta.Version == version && meta.DriverID == driverID, err
 }
 
-func (s *Store) SaveAssignmentWithTrainee(id string, version int, driverID, traineeID string, raw []byte) (AssignmentMeta, bool, error) {
+func (s *Store) SaveAssignmentWithRecipients(id string, version int, driverID, traineeID string, additionalIDs []string, raw []byte) (current, previous AssignmentMeta, changed bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	idx, err := s.loadIndex()
 	if err != nil {
-		return AssignmentMeta{}, false, err
+		return AssignmentMeta{}, AssignmentMeta{}, false, err
 	}
 	// Версия ниже сохранённой — переупорядоченная доставка, игнорируем
 	// (инвариант проекта). Версия равна сохранённой и водитель тот же —
@@ -121,38 +124,35 @@ func (s *Store) SaveAssignmentWithTrainee(id string, version int, driverID, trai
 	// исправленным GUID пуш получал (SendAssignment строился из свежего
 	// тела запроса), а в выдаче по GET разнарядки не было вообще: она
 	// оставалась висеть на старом, битом driver_id.
-	if existing, ok := idx.Assignments[id]; ok {
-		if version < existing.Version {
-			return existing, false, nil
-		}
-		if version == existing.Version && driverID == existing.DriverID && traineeID == existing.TraineeID {
-			return existing, true, nil
-		}
+	existing := idx.Assignments[id]
+	if version < existing.Version || (version == existing.Version && driverID == existing.DriverID) {
+		return existing, existing, false, nil
 	}
 
 	contentPath := filepath.Join("assignments", id+".xml")
 	meta := AssignmentMeta{
-		ID:          id,
-		Version:     version,
-		DriverID:    driverID,
-		TraineeID:   traineeID,
-		ReceivedAt:  time.Now().UTC(),
-		ContentPath: contentPath,
+		ID:                  id,
+		Version:             version,
+		DriverID:            driverID,
+		TraineeID:           traineeID,
+		AdditionalDriverIDs: additionalIDs,
+		ReceivedAt:          time.Now().UTC(),
+		ContentPath:         contentPath,
 	}
-	if existing, ok := idx.Assignments[id]; ok {
+	if existing.ID != "" {
 		meta.PreviousDriverIDs = previousDrivers(existing, driverID)
 	}
 	if err := os.WriteFile(filepath.Join(s.dir, contentPath), raw, 0o644); err != nil {
-		return AssignmentMeta{}, false, err
+		return AssignmentMeta{}, AssignmentMeta{}, false, err
 	}
 	idx.Assignments[id] = meta
 	if err := s.saveIndex(idx); err != nil {
-		return AssignmentMeta{}, false, err
+		return AssignmentMeta{}, AssignmentMeta{}, false, err
 	}
-	return meta, true, nil
+	return meta, existing, true, nil
 }
 
-func (s *Store) ListAssignmentsForTrainee(traineeID string, since time.Time) ([]AssignmentMeta, error) {
+func (s *Store) ListAssignmentsForViewer(driverID string, since time.Time, trainee, additional bool) ([]AssignmentMeta, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	idx, err := s.loadIndex()
@@ -161,7 +161,8 @@ func (s *Store) ListAssignmentsForTrainee(traineeID string, since time.Time) ([]
 	}
 	var metas []AssignmentMeta
 	for _, meta := range idx.Assignments {
-		if meta.TraineeID == traineeID && !meta.ReceivedAt.Before(since) {
+		if (trainee && meta.TraineeID == driverID || additional && slices.Contains(meta.AdditionalDriverIDs, driverID)) &&
+			!meta.ReceivedAt.Before(since) {
 			metas = append(metas, meta)
 		}
 	}

@@ -20,19 +20,20 @@ func assignmentToResponse(a assignmentXML) assignmentResponse {
 		trips = append(trips, response)
 	}
 	return assignmentResponse{
-		ID:           a.ID,
-		Version:      a.Version,
-		Number:       a.Number,
-		DepartureDay: a.DepartureDay,
-		Status:       a.Status,
-		CancelReason: a.CancelReason,
-		Driver:       a.Driver,
-		Trainee:      a.Trainee,
-		ViewerRole:   "driver",
-		LoadingTask:  a.LoadingTask,
-		Vehicle:      a.Vehicle,
-		PlanDepart:   a.PlanDepart,
-		PlanReturn:   a.PlanReturn,
+		ID:                a.ID,
+		Version:           a.Version,
+		Number:            a.Number,
+		DepartureDay:      a.DepartureDay,
+		Status:            a.Status,
+		CancelReason:      a.CancelReason,
+		Driver:            a.Driver,
+		Trainee:           a.Trainee,
+		AdditionalDrivers: a.AdditionalDrivers,
+		ViewerRole:        "driver",
+		LoadingTask:       a.LoadingTask,
+		Vehicle:           a.Vehicle,
+		PlanDepart:        a.PlanDepart,
+		PlanReturn:        a.PlanReturn,
 		// Старые разнарядки (до этого контракта) не несут элемент вообще —
 		// пустая строка, EqualFold с "true" даёт false, как и просил механик.
 		KeysIssued:     strings.EqualFold(a.KeysIssued, "true"),

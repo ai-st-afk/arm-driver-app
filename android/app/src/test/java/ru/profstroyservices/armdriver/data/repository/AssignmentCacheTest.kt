@@ -59,6 +59,23 @@ class AssignmentCacheTest {
     }
 
     @Test
+    fun `participant changes preserve acknowledgement and route changes still require it`() {
+        val old = assignment.toEntity("driver", 100).copy(ackRequiredVersion = 2)
+        val withParticipant = assignment.copy(version = 3, additionalDrivers = listOf(PersonDto("participant")))
+        val added = updatedAssignment(withParticipant, old, "driver", 200)!!
+        assertEquals(2, added.ackRequiredVersion)
+        assertEquals(listOf("participant"), added.toAssignmentDto().additionalDrivers.map { it.id })
+
+        val removed = updatedAssignment(assignment.copy(version = 4), added, "driver", 300)!!
+        assertEquals(2, removed.ackRequiredVersion)
+        assertTrue(removed.toAssignmentDto().additionalDrivers.isEmpty())
+
+        val newAddress = assignment.trips.single().copy(unloadPoint = PointDto(address = "Новый адрес"))
+        val rerouted = updatedAssignment(withParticipant.copy(version = 5, trips = listOf(newAddress)), removed, "driver", 400)!!
+        assertEquals(5, rerouted.ackRequiredVersion)
+    }
+
+    @Test
     fun `cancelled trip requires acknowledgement and changed unload point is retained`() {
         val old = assignment.toEntity("driver", 100).copy(ackRequiredVersion = 2)
         val changed = assignment.trips.single().copy(status = STATUS_CANCELLED, cancelReason = "Клиент перенёс приёмку", unloadPoint = PointDto(address = "Окуни"))

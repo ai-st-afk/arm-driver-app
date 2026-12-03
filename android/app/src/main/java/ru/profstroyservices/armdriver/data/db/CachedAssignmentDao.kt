@@ -27,6 +27,9 @@ interface CachedAssignmentDao {
     @Query("SELECT * FROM cached_assignments WHERE driverId = :driverId")
     fun observeAllForDriver(driverId: String): Flow<List<CachedAssignmentEntity>>
 
+    @Query("DELETE FROM cached_assignments WHERE id = :id AND driverId = :driverId")
+    suspend fun deleteForDriver(id: String, driverId: String)
+
     // Разнарядки, которых шлюз больше не отдаёт водителю, иначе висели бы в
     // кэше вечно как рабочие.
     @Query("DELETE FROM cached_assignments WHERE driverId = :driverId AND id NOT IN (:keepIds)")

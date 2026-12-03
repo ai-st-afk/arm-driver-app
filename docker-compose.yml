@@ -1,6 +1,6 @@
 services:
   gateway:
-    image: arm-driver-app-gateway-test3:trainee-20261130
+    image: arm-driver-app-gateway-test3:additional-drivers-v64
     logging:
       driver: json-file
       options:

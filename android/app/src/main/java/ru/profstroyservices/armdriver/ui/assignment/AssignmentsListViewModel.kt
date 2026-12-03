@@ -95,9 +95,13 @@ fun assignmentsListState(all: List<AssignmentState>): AssignmentsListUiState.Loa
                 label = state.label,
                 departureDay = state.assignment.departureDay,
                 statusLabel = state.assignment.loadingTask?.let { "Погрузка другого ТС · попытка ${it.attemptNumber} · ${it.state}" }
-                    ?: if (state.assignment.viewerRole == "trainee") "стажёр · только просмотр" else statusLabel(state),
+                    ?: when (state.assignment.viewerRole) {
+                        "driver" -> statusLabel(state)
+                        "trainee" -> "стажёр · только просмотр"
+                        else -> "дополнительный водитель · только просмотр"
+                    },
                 isCurrent = state.id == current?.id,
-                isPending = state.assignment.loadingTask == null && state.assignment.viewerRole != "trainee" &&
+                isPending = state.assignment.loadingTask == null && !state.assignment.isReadOnly &&
                     (state.phase == AssignmentPhase.NEW || state.phase == AssignmentPhase.ACCEPTED),
                 tripsSummary = state.assignment.loadingTask?.let { "${state.assignment.vehicle.plate ?: state.assignment.vehicle.name.orEmpty()} · ${it.loadPoint} · ${if (it.role == "Исполнитель") "исполнитель" else "водитель доставки"}" }
                     ?: tripsSummary(state.trips.map { it.trip }),
