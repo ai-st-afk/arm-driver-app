@@ -138,5 +138,8 @@ class AssignmentStateRepository @Inject constructor(
 // КлючиВыданы/ВремяВыдачиКлючей, настоящего пересмотра разнарядки не было.
 fun isTrivialKeysVersionBump(old: AssignmentDto, new: AssignmentDto): Boolean {
     if (new.version <= old.version) return false
-    return old.copy(version = new.version, keysIssued = new.keysIssued, keysIssuedAt = new.keysIssuedAt) == new
+    return old.copy(
+        version = new.version, keysIssued = new.keysIssued, keysIssuedAt = new.keysIssuedAt,
+        vehicleKeysPhotosConfirmed = new.vehicleKeysPhotosConfirmed
+    ) == new
 }

@@ -1,5 +1,7 @@
 package ru.profstroyservices.armdriver.data.repository
 
+import ru.profstroyservices.armdriver.data.diagnostics.DiagnosticJournal
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -37,7 +39,8 @@ private const val ORPHAN_MIN_AGE_MILLIS = 24 * 60 * 60 * 1000L
 class DocumentRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val api: GatewayApi,
-    private val dao: PendingPhotoDao
+    private val dao: PendingPhotoDao,
+    private val diagnostics: DiagnosticJournal? = null
 ) {
     private val photosDir: File
         get() = File(context.filesDir, "photos").apply { mkdirs() }
@@ -73,7 +76,10 @@ class DocumentRepository @Inject constructor(
         assignmentId: String,
         kind: PhotoKind
     ) {
-        require(kind in setOf(PhotoKind.VEHICLE_KEYS, PhotoKind.VEHICLE_MEDIC, PhotoKind.FREE))
+        require(kind in requiredVehiclePhotoKinds || kind == PhotoKind.FREE)
+        if (kind in requiredVehiclePhotoKinds) {
+            require(photos.size == vehiclePhotoSides.size && photos.map { it.second }.toSet() == vehiclePhotoSides.toSet())
+        }
         enqueueBatch(photos, driverId, assignmentId, "", null, kind)
     }
 
@@ -98,7 +104,7 @@ class DocumentRepository @Inject constructor(
     ) {
         require(photos.isNotEmpty())
         photos.forEach { (file, _) -> compressInPlace(file) }
-        dao.insertAll(photos.map { (file, comment) ->
+        val rows = photos.map { (file, comment) ->
             PendingPhotoEntity(
                 id = UUID.randomUUID().toString(),
                 tripId = tripId,
@@ -109,7 +115,13 @@ class DocumentRepository @Inject constructor(
                 kind = kind.code,
                 comment = comment
             )
-        })
+        }
+        dao.insertAll(rows)
+        rows.forEach { photo ->
+            diagnostics?.note("photo.queued", "assignment_id" to assignmentId, "trip_id" to tripId,
+                "photo_id" to photo.id, "event_id" to eventId, "kind" to kind.code,
+                "stage" to photo.comment?.takeIf { kind in requiredVehiclePhotoKinds && it in vehiclePhotoSides })
+        }
     }
 
     // Шаг откатили кнопкой «Отмена», пока он не ушёл в 1С: его фото тоже не
@@ -132,11 +144,13 @@ class DocumentRepository @Inject constructor(
         for (photo in dao.getPending()) {
             val file = File(photo.filePath)
             if (!file.exists()) {
+                diagnostics?.note("photo.file_missing", "assignment_id" to photo.assignmentId, "photo_id" to photo.id)
                 // Файл потеряли (переустановка, чистка кэша ОС) — тащить
                 // в очереди уже нечего, убираем запись, чтобы не зависала.
                 dao.deleteById(photo.id)
                 continue
             }
+            diagnostics?.note("photo.upload_started", "assignment_id" to photo.assignmentId, "photo_id" to photo.id, "kind" to photo.kind)
             runCatching {
                 api.uploadDocument(
                     photoId = photo.id.toRequestBody("text/plain".toMediaType()),
@@ -158,7 +172,12 @@ class DocumentRepository @Inject constructor(
                     )
                 )
             }.onSuccess {
-                dao.deleteById(photo.id)
+                diagnostics?.note("photo.confirmed", "assignment_id" to photo.assignmentId, "photo_id" to photo.id, "kind" to photo.kind)
+                if (PhotoKind.fromCode(photo.kind.orEmpty()) in requiredVehiclePhotoKinds) {
+                    dao.markUploaded(photo.id)
+                } else {
+                    dao.deleteById(photo.id)
+                }
                 // Шлюз отвечает успехом только после того, как 1С приняла фото,
                 // и сам держит копию ещё 7 дней (DOCUMENT_DELIVERED_RETENTION_DAYS).
                 // Раньше файл оставался на телефоне навсегда — 1–1,5 МБ на снимок.
@@ -166,6 +185,8 @@ class DocumentRepository @Inject constructor(
             }.onFailure { error ->
                 if (error is CancellationException) throw error
                 currentCoroutineContext().ensureActive()
+                diagnostics?.note("photo.upload_failed", "assignment_id" to photo.assignmentId,
+                    "photo_id" to photo.id, "exception" to error.javaClass.simpleName)
                 Log.e("DocumentRepository", "Photo upload failed: id=${photo.id}", error)
                 // Запись остаётся, подхватится следующим «Повторить» — но
                 // раньше причина здесь терялась молча, водитель видел только

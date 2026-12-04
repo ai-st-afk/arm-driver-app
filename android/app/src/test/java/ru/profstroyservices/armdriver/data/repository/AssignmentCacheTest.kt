@@ -30,6 +30,20 @@ class AssignmentCacheTest {
     }
 
     @Test
+    fun `photo recovery updates only its marker without a new route version`() {
+        val issued = assignment.copy(keysIssued = true, keysIssuedAt = "2026-10-16T08:00:00+03:00")
+        val cached = issued.toEntity("driver", 100).copy(ackRequiredVersion = 2)
+        val confirmation = issued.copy(vehicleKeysPhotosConfirmed = true, status = "Changed")
+        val updated = updatedAssignment(confirmation, cached, "driver", 200)!!
+        assertEquals(issued.copy(vehicleKeysPhotosConfirmed = true), updated.toAssignmentDto())
+        assertEquals(cached, updated.copy(assignmentJson = cached.assignmentJson))
+        assertNull(updatedAssignment(confirmation.copy(version = 1), cached, "driver", 200))
+        assertNull(updatedAssignment(confirmation.copy(keysIssuedAt = "2026-10-16T09:00:00+03:00"), cached, "driver", 200))
+        assertNull(updatedAssignment(confirmation.copy(driver = PersonDto("other")), cached, "driver", 200))
+        assertEquals(issued, updatedAssignment(issued, updated, "driver", 300)!!.toAssignmentDto())
+    }
+
+    @Test
     fun `new keys version is applied and vanished trips remain visible`() {
         val fresh = assignment.copy(version = 3, keysIssued = true, trips = emptyList())
         val result = updatedAssignment(fresh, assignment.toEntity("driver", 100), "driver", 200)!!

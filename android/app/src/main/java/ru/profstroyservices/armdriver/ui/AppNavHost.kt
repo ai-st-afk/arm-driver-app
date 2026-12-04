@@ -30,7 +30,7 @@ fun AppNavHost(viewModel: AppNavViewModel = hiltViewModel()) {
     when (val state = viewModel.state.collectAsState().value) {
         is AppNavUiState.Loading -> LoadingGate()
         is AppNavUiState.Ready -> if (state.hasDriverId) {
-            MainScaffold(startOnSettings = justBound)
+            MainScaffold(startOnSettings = justBound, onScreenViewed = viewModel::screenViewed)
         } else {
             SideEffect { justBound = true }
             NotConfiguredScreen()

@@ -59,6 +59,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/mobile/assignments/{id}", s.assignmentByID)
 	mux.HandleFunc("POST /api/mobile/events", s.receiveEvents)
 	mux.HandleFunc("POST /api/mobile/documents", s.uploadDocument)
+	mux.HandleFunc("POST /api/mobile/diagnostics", s.receiveDiagnostics)
 	mux.HandleFunc("GET /api/mobile/drivers/{id}", s.driverByID)
 	mux.HandleFunc("GET /api/mobile/app/latest", s.latestAppVersion)
 	mux.HandleFunc("GET /api/mobile/app/download", s.downloadApp)
@@ -464,6 +465,7 @@ func (s *Server) listAssignments(w http.ResponseWriter, r *http.Request) {
 			}
 			markReassigned(&response)
 		}
+		s.applyVehiclePhotoRecovery(r, assignment, driverID, &response)
 		assignments = append(assignments, response)
 	}
 	writeJSON(w, http.StatusOK, assignmentsListResponse{Assignments: assignments})
@@ -577,10 +579,25 @@ func (s *Server) assignmentByID(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	s.applyVehiclePhotoRecovery(r, assignment, driverID, &response)
 	writeJSON(w, http.StatusOK, response)
 }
 
 const reassignedReason = "Разнарядка передана другому водителю"
+
+func (s *Server) applyVehiclePhotoRecovery(r *http.Request, assignment assignmentXML, driverID string, response *assignmentResponse) {
+	if driverID == "" || assignment.Driver.ID != driverID || !response.KeysIssued ||
+		response.ShiftClosed || response.LoadingTask != nil || strings.EqualFold(response.Status, statusCancelled) ||
+		strings.EqualFold(response.Status, "Заменена") {
+		return
+	}
+	confirmed, err := s.store.HasVehicleKeysRecovery(assignment.ID, driverID, assignment.KeysIssuedAt)
+	if err != nil {
+		s.logger.ErrorContext(r.Context(), "vehicle photo recovery check failed", "assignment", assignment.ID, "error", err)
+		return
+	}
+	response.VehicleKeysPhotosConfirmed = confirmed
+}
 
 func (s *Server) mobileAssignmentResponse(assignment assignmentXML) assignmentResponse {
 	if !s.cfg.TraineePreview {
@@ -669,6 +686,7 @@ func (s *Server) receiveEvents(w http.ResponseWriter, r *http.Request) {
 
 	for i, event := range req.Events {
 		s.logger.InfoContext(r.Context(), "mobile event forwarding",
+			"request_id", w.Header().Get("X-Request-ID"),
 			"id", event.ID, "driver", event.DriverID, "assignment", event.AssignmentID,
 			"trip", event.TripID, "type", event.Type, "event_time", event.Time,
 			"geo_received", event.GeoTag != nil, "geo_forwarded", events.Events[i].GeoTag != nil)
@@ -676,7 +694,7 @@ func (s *Server) receiveEvents(w http.ResponseWriter, r *http.Request) {
 
 	respBody, statusCode, err := s.forwardToOneC(r.Context(), body)
 	if err != nil {
-		s.logger.ErrorContext(r.Context(), "1c forwarding failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "1c forwarding failed", "request_id", w.Header().Get("X-Request-ID"), "error", err)
 		writeJSONError(w, http.StatusBadGateway, "one_c_unavailable", "не удалось отправить события в 1С")
 		return
 	}
@@ -694,12 +712,12 @@ func (s *Server) receiveEvents(w http.ResponseWriter, r *http.Request) {
 	for _, event := range result.Events {
 		if strings.EqualFold(event.Accepted, "true") {
 			accepted[event.ID] = true
-			s.logger.InfoContext(r.Context(), "1c accepted event", "id", event.ID)
+			s.logger.InfoContext(r.Context(), "1c accepted event", "request_id", w.Header().Get("X-Request-ID"), "id", event.ID)
 		} else {
 			// Раньше отказ 1С по конкретному событию был виден только в
 			// ответе телефону, не в логах шлюза — при разборе жалобы
 			// "не отправлено" приходилось гадать, что именно ответила 1С.
-			s.logger.WarnContext(r.Context(), "1c rejected event", "id", event.ID, "error", event.Error)
+			s.logger.WarnContext(r.Context(), "1c rejected event", "request_id", w.Header().Get("X-Request-ID"), "id", event.ID, "error", event.Error)
 		}
 	}
 	for _, event := range req.Events {
@@ -811,7 +829,7 @@ func (s *Server) uploadDocument(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, "internal_error", "не удалось сохранить фото")
 		return
 	}
-	s.logger.InfoContext(r.Context(), "document accepted", "id", meta.ID, "trip", tripID, "driver", driverID,
+	s.logger.InfoContext(r.Context(), "document accepted", "request_id", w.Header().Get("X-Request-ID"), "id", meta.ID, "assignment", assignmentID, "trip", tripID, "driver", driverID,
 		"event", eventID, "kind", kind, "bytes", len(data))
 
 	if s.cfg.OneCBaseURL == "" {
@@ -821,7 +839,7 @@ func (s *Server) uploadDocument(w http.ResponseWriter, r *http.Request) {
 
 	result, err := s.forwardPhotoToOneC(r.Context(), photoID, assignmentID, tripID, eventID, kind, takenAt, comment, contentType, data)
 	if err != nil {
-		s.logger.ErrorContext(r.Context(), "1c photo forwarding failed", "error", err, "id", photoID)
+		s.logger.ErrorContext(r.Context(), "1c photo forwarding failed", "request_id", w.Header().Get("X-Request-ID"), "error", err, "id", photoID)
 		var upstream *photoHTTPError
 		if errors.As(err, &upstream) {
 			switch upstream.status {
@@ -846,7 +864,7 @@ func (s *Server) uploadDocument(w http.ResponseWriter, r *http.Request) {
 		s.logger.ErrorContext(r.Context(), "mark document delivered failed", "error", err, "id", photoID)
 	}
 
-	s.logger.InfoContext(r.Context(), "document delivered to 1c", "id", photoID, "trip", tripID)
+	s.logger.InfoContext(r.Context(), "document delivered to 1c", "request_id", w.Header().Get("X-Request-ID"), "id", photoID, "trip", tripID)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "id": photoID})
 }
 

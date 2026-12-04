@@ -1,5 +1,8 @@
 package ru.profstroyservices.armdriver.data.update
 
+import ru.profstroyservices.armdriver.data.diagnostics.DiagnosticJournal
+import ru.profstroyservices.armdriver.data.diagnostics.DiagnosticHttpInterceptor
+
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -72,14 +75,15 @@ private class UpdateException(message: String) : IOException(message)
 class AppUpdater @Inject constructor(
     @ApplicationContext private val context: Context,
     private val api: GatewayApi,
-    authInterceptor: Interceptor
+    authInterceptor: Interceptor,
+    private val diagnostics: DiagnosticJournal
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val dir = File(context.filesDir, "updates")
 
     // Отдельный клиент: у общего в отладочной сборке логирование тела, а
     // оно читает ответ целиком в память — 15 МБ APK в лог.
-    private val downloadClient = OkHttpClient.Builder().addInterceptor(authInterceptor).build()
+    private val downloadClient = OkHttpClient.Builder().addInterceptor(authInterceptor).addInterceptor(DiagnosticHttpInterceptor(diagnostics)).build()
     private val downloadUrl = BuildConfig.GATEWAY_BASE_URL.trimEnd('/') + "/api/mobile/app/download"
 
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
@@ -172,6 +176,7 @@ class AppUpdater @Inject constructor(
             if (e is HttpException && e.code() == 404) {
                 _state.value = UpdateState.UpToDate
             } else if (ready == null) {
+                diagnostics.note("update.check_failed", "exception" to e.javaClass.simpleName)
                 Log.w(TAG, "update check failed", e)
                 _state.value = UpdateState.CheckFailed("Не удалось проверить обновления. ${e.userMessage()}")
             }
@@ -194,6 +199,7 @@ class AppUpdater @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                diagnostics.note("update.download_failed", "exception" to e.javaClass.simpleName)
                 Log.w(TAG, "update download failed", e)
                 _state.value = UpdateState.CheckFailed(e.downloadMessage(release.versionName))
                 return
@@ -339,7 +345,8 @@ class AppUpdater @Inject constructor(
         installing.set(false)
         confirmationOpening.set(false)
         installerWentBackground = false
-        Log.i(TAG, "install status $status: $systemMessage")
+        diagnostics.note("update.install_status", "status" to status)
+        Log.i(TAG, "install status $status")
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 installing.set(true)

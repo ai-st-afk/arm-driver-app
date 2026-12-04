@@ -16,6 +16,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import ru.profstroyservices.armdriver.data.diagnostics.DiagnosticJournal
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -57,7 +58,10 @@ internal suspend fun <T> lastKnownWithin(timeoutMillis: Long, read: suspend () -
     withTimeoutOrNull(timeoutMillis) { read() }
 
 @Singleton
-class GeoTagProvider @Inject constructor(@ApplicationContext private val context: Context) {
+class GeoTagProvider @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val diagnostics: DiagnosticJournal? = null
+) {
     private val client: FusedLocationProviderClient by lazy {
         LocationServices.getFusedLocationProviderClient(context)
     }
@@ -96,22 +100,31 @@ class GeoTagProvider @Inject constructor(@ApplicationContext private val context
 
     suspend fun lastKnownFix(eventId: String): GeoFix? {
         if (!hasPermission()) {
+            diagnostics?.note("location.unavailable", "event_id" to eventId, "reason" to "permission_missing")
             Log.w(TAG, "event=$eventId geo=missing reason=permission_missing")
             return null
         }
         val location = try {
-            lastKnownWithin(LAST_LOCATION_TIMEOUT_MILLIS) { currentLastLocation() }
+            val result = lastKnownWithin(LAST_LOCATION_TIMEOUT_MILLIS) { Result.success(currentLastLocation()) }
+            if (result == null) {
+                diagnostics?.note("location.unavailable", "event_id" to eventId, "reason" to "timeout")
+                return null
+            }
+            result.getOrThrow()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            diagnostics?.note("location.unavailable", "event_id" to eventId, "exception" to e.javaClass.simpleName)
             Log.e(TAG, "event=$eventId geo=missing reason=location_error", e)
             return null
         }
         if (location == null) {
+            diagnostics?.note("location.unavailable", "event_id" to eventId, "reason" to "empty_location_cache")
             Log.w(TAG, "event=$eventId geo=missing reason=empty_location_cache")
             return null
         }
         if (location.latitude == 0.0 && location.longitude == 0.0) {
+            diagnostics?.note("location.unavailable", "event_id" to eventId, "reason" to "zero_coordinates")
             Log.w(TAG, "event=$eventId geo=missing reason=zero_coordinates")
             return null
         }

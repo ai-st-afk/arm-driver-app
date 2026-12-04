@@ -1,5 +1,7 @@
 package ru.profstroyservices.armdriver.ui
 
+import ru.profstroyservices.armdriver.data.diagnostics.DiagnosticJournal
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -20,8 +22,13 @@ sealed interface AppNavUiState {
 // GUID меняется через таб «Настройки», не через повторный onboarding.
 @HiltViewModel
 class AppNavViewModel @Inject constructor(
-    settings: DriverSettingsRepository
+    settings: DriverSettingsRepository,
+    private val diagnostics: DiagnosticJournal
 ) : ViewModel() {
+    fun screenViewed(route: String) {
+        diagnostics.note("ui.screen", "screen" to route)
+    }
+
     val state: StateFlow<AppNavUiState> = settings.driverId
         .map<String?, AppNavUiState> { AppNavUiState.Ready(hasDriverId = it != null) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppNavUiState.Loading)

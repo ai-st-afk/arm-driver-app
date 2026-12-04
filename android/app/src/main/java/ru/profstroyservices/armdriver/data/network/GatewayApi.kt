@@ -10,8 +10,13 @@ import retrofit2.http.POST
 import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
+import ru.profstroyservices.armdriver.data.diagnostics.DiagnosticAck
+import ru.profstroyservices.armdriver.data.diagnostics.DiagnosticBatch
 
 interface GatewayApi {
+
+    @POST("api/mobile/diagnostics")
+    suspend fun uploadDiagnostics(@Body batch: DiagnosticBatch): DiagnosticAck
 
     @Headers("X-Client-Capabilities: trainee-view,loading-task-view,additional-driver-view")
     @GET("api/mobile/assignments")

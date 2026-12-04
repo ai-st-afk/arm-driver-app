@@ -20,8 +20,25 @@ interface PendingPhotoDao {
     @Query("SELECT COUNT(*) FROM pending_photos WHERE uploaded = 0")
     fun observePendingCount(): Flow<Int>
 
-    @Query("SELECT filePath FROM pending_photos")
+    @Query("SELECT filePath FROM pending_photos WHERE uploaded = 0")
     suspend fun getAllFilePaths(): List<String>
+
+    @Query("""
+        SELECT kind FROM pending_photos
+        WHERE assignmentId = :assignmentId AND driverId = :driverId
+          AND tripId = '' AND eventId IS NULL AND kind IN (:kinds) AND comment IN (:sides)
+        GROUP BY kind HAVING COUNT(DISTINCT comment) = :sideCount
+    """)
+    fun observeCompleteVehiclePhotoKinds(
+        assignmentId: String,
+        driverId: String,
+        kinds: List<String>,
+        sides: List<String>,
+        sideCount: Int
+    ): Flow<List<String>>
+
+    @Query("UPDATE pending_photos SET uploaded = 1, lastError = NULL WHERE id = :id")
+    suspend fun markUploaded(id: String)
 
     @Query("SELECT * FROM pending_photos WHERE eventId = :eventId")
     suspend fun getByEvent(eventId: String): List<PendingPhotoEntity>

@@ -27,6 +27,9 @@ interface CachedAssignmentDao {
     @Query("SELECT * FROM cached_assignments WHERE driverId = :driverId")
     fun observeAllForDriver(driverId: String): Flow<List<CachedAssignmentEntity>>
 
+    @Query("SELECT * FROM cached_assignments WHERE id = :id AND driverId = :driverId")
+    fun observeForDriver(id: String, driverId: String): Flow<CachedAssignmentEntity?>
+
     @Query("DELETE FROM cached_assignments WHERE id = :id AND driverId = :driverId")
     suspend fun deleteForDriver(id: String, driverId: String)
 

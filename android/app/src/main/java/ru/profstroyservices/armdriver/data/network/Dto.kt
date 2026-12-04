@@ -140,6 +140,7 @@ data class AssignmentDto(
     // Старый кэш/разнарядки без этого контракта — default false, не true.
     @SerialName("keys_issued") val keysIssued: Boolean = false,
     @SerialName("keys_issued_at") val keysIssuedAt: String? = null,
+    @SerialName("vehicle_keys_photos_confirmed") val vehicleKeysPhotosConfirmed: Boolean = false,
     @SerialName("keys_accepted") val keysAccepted: Boolean = false,
     @SerialName("keys_accepted_at") val keysAcceptedAt: String? = null,
     @SerialName("shift_closed") val shiftClosed: Boolean = false,

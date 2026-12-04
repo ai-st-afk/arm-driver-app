@@ -12,8 +12,12 @@ import (
 )
 
 type Store struct {
-	dir string
-	mu  sync.Mutex
+	dir             string
+	mu              sync.Mutex
+	diagnosticMu    sync.Mutex
+	diagnosticDay   string
+	diagnosticBytes int64
+	diagnosticFiles int
 }
 
 type AssignmentMeta struct {

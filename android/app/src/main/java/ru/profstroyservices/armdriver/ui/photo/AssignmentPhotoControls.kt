@@ -53,14 +53,16 @@ fun AssignmentPhotoControls(
         else result.photos.forEach { java.io.File(it.path).delete() }
     }
     val requestCamera = rememberCameraAccess(onDenied = {
+        viewModel.cameraDenied()
         cameraDenied = true
         pendingKind = null
     })
     fun startCamera(kind: PhotoKind) {
+        viewModel.cameraRequested(kind)
         pendingKind = kind.code
         requestCamera {
             cameraDenied = false
-            camera.launch(PhotoCaptureRequest(kind.code, 0))
+            camera.launch(PhotoCaptureRequest(kind.code, 0, viewModel.assignmentId))
         }
     }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->

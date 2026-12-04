@@ -1,5 +1,7 @@
 package ru.profstroyservices.armdriver.ui.settings
 
+import ru.profstroyservices.armdriver.data.diagnostics.DiagnosticJournal
+
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -55,7 +57,8 @@ fun parseDriverQr(raw: String): DriverQr? {
 class ServiceViewModel @Inject constructor(
     private val settings: DriverSettingsRepository,
     private val pushRepository: PushRepository,
-    private val assignments: AssignmentRepository
+    private val assignments: AssignmentRepository,
+    private val diagnostics: DiagnosticJournal
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ServiceUiState())
@@ -88,6 +91,7 @@ class ServiceViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 assignments.clearCache()
+                diagnostics.note("settings.assignment_cache_cleared")
                 _uiState.value = _uiState.value.copy(clearMessage = "Разнарядки на телефоне очищены. События и фото сохранены.")
             } catch (e: CancellationException) {
                 throw e
@@ -131,6 +135,7 @@ class ServiceViewModel @Inject constructor(
     private fun bind(driverId: String, name: String?) {
         viewModelScope.launch {
             settings.bind(driverId, name)
+            diagnostics.note("settings.driver_bound")
             _uiState.value = _uiState.value.copy(savedDriverId = driverId, driverIdInput = "", error = null)
             _bound.send(Unit)
             // До привязки токен девайса некуда было слать (driver_id не

@@ -1,5 +1,7 @@
 package ru.profstroyservices.armdriver.data.repository
 
+import ru.profstroyservices.armdriver.data.diagnostics.DiagnosticJournal
+
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -56,7 +58,8 @@ data class QueueState(
 class QueueRepository @Inject constructor(
     @ApplicationContext context: Context,
     private val events: EventQueueRepository,
-    private val documents: DocumentRepository
+    private val documents: DocumentRepository,
+    private val diagnostics: DiagnosticJournal
 ) {
     // Запрос, который не долетел до шлюза, не попадает ни в чьё lastError —
     // это не ответ 1С, а провал самого похода в сеть. Держим последнюю
@@ -112,14 +115,21 @@ class QueueRepository @Inject constructor(
 
     suspend fun flush() = appScope.async {
         uploadMutex.withLock {
-            if (connectivity.activeNetwork == null) return@withLock
+            if (connectivity.activeNetwork == null) {
+                diagnostics.note("queue.deferred", "reason" to "offline")
+                return@withLock
+            }
             val failure = flushQueues(events::sendPending, documents::uploadPending)
-            if (failure != null) Log.e("QueueRepository", "Queue upload failed", failure)
+            if (failure != null) {
+                diagnostics.note("queue.flush_failed", "exception" to failure.javaClass.simpleName)
+                Log.e("QueueRepository", "Queue upload failed", failure)
+            }
             _networkError.value = failure?.userMessage()
         }
     }.await()
 
     suspend fun retryRejected() {
+        diagnostics.note("queue.retry")
         events.resetRejections()
         flush()
     }

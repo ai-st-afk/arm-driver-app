@@ -1,5 +1,7 @@
 package ru.profstroyservices.armdriver.ui.assignment
 
+import ru.profstroyservices.armdriver.data.diagnostics.DiagnosticJournal
+
 import retrofit2.HttpException
 
 import androidx.lifecycle.SavedStateHandle
@@ -54,7 +56,8 @@ class AssignmentViewModel @Inject constructor(
     private val queue: QueueRepository,
     private val settings: DriverSettingsRepository,
     private val photoCompletion: AssignmentPhotoCompletion,
-    private val updater: AppUpdater
+    private val updater: AppUpdater,
+    private val diagnostics: DiagnosticJournal
 ) : ViewModel() {
 
     private val assignmentId: String = checkNotNull(savedStateHandle["assignmentId"])
@@ -106,12 +109,17 @@ class AssignmentViewModel @Inject constructor(
     fun onStartShift() = send(EventTypes.NACHALO_SMENY) { it.canStartShiftOn(LocalDate.now(DRIVER_TIME_ZONE)) }
 
     fun onLoadingAction(type: String, reason: String = "") {
+        diagnostics.note("loading.action", "assignment_id" to assignmentId, "kind" to type)
         val occurredAt = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
         val content = uiState.value as? AssignmentUiState.Content ?: return
         val state = content.state
         val task = state.assignment.loadingTask ?: return
         if (state.assignment.isReadOnly || !content.isLatestLoadingAttempt || task.role != "Исполнитель" || task.state != "Назначена" ||
-            state.loadingAction != null || state.assignment.status == "Отменена" || updater.blocksNewTrip()) return
+            state.loadingAction != null || state.assignment.status == "Отменена" || updater.blocksNewTrip()) {
+            diagnostics.note("loading.blocked", "assignment_id" to assignmentId, "kind" to type,
+                "status" to task.state, "role" to task.role, "reason" to "not_actionable")
+            return
+        }
         if (type !in setOf(EventTypes.POGRUZIL_DRUGUYU_MASHINU, EventTypes.NE_VYPOLNIL_POGRUZKU)) return
         val cleanReason = reason.trim()
         if (type == EventTypes.NE_VYPOLNIL_POGRUZKU && (cleanReason.isEmpty() || cleanReason.length > 500)) return
@@ -137,14 +145,26 @@ class AssignmentViewModel @Inject constructor(
     private fun send(type: String, allowed: (AssignmentState) -> Boolean) {
         val occurredAt = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
         val content = uiState.value as? AssignmentUiState.Content ?: return
-        if (content.state.assignment.isReadOnly || !allowed(content.state)) return
-        if (type == EventTypes.NACHALO_SMENY && updater.blocksNewTrip()) return
-        if (type == EventTypes.NACHALO_SMENY && content.continuesSameDriverShift) return
-        if (type == EventTypes.NACHALO_SMENY && content.otherOpenShiftLabel != null) return
+        diagnostics.note("assignment.action", "assignment_id" to assignmentId, "kind" to type)
+        val blocked = when {
+            content.state.assignment.isReadOnly -> "read_only"
+            !allowed(content.state) -> "invalid_phase_or_date"
+            type == EventTypes.NACHALO_SMENY && updater.blocksNewTrip() -> "mandatory_update"
+            type == EventTypes.NACHALO_SMENY && content.continuesSameDriverShift -> "existing_shift"
+            type == EventTypes.NACHALO_SMENY && content.otherOpenShiftLabel != null -> "another_shift_open"
+            else -> null
+        }
+        if (blocked != null) {
+            diagnostics.note("assignment.blocked", "assignment_id" to assignmentId, "kind" to type, "reason" to blocked)
+            return
+        }
         viewModelScope.launch {
             val driverId = settings.driverId.first() ?: return@launch
             if (type == EventTypes.NACHALO_SMENY && !content.state.canStartShiftOn(LocalDate.now(DRIVER_TIME_ZONE))) return@launch
-            if (type == EventTypes.NACHALO_SMENY && !photoCompletion.isDone(content.state.id, PhotoKind.VEHICLE_KEYS)) return@launch
+            if (type == EventTypes.NACHALO_SMENY && !photoCompletion.isDone(content.state.id, PhotoKind.VEHICLE_KEYS)) {
+                diagnostics.note("assignment.blocked", "assignment_id" to assignmentId, "kind" to type, "reason" to "vehicle_photos_missing")
+                return@launch
+            }
             eventQueue.enqueue(
                 type = type,
                 driverId = driverId,

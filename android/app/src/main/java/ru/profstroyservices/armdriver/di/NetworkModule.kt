@@ -12,6 +12,8 @@ import okhttp3.logging.HttpLoggingInterceptor
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
 import retrofit2.Retrofit
 import ru.profstroyservices.armdriver.BuildConfig
+import ru.profstroyservices.armdriver.data.diagnostics.DiagnosticHttpInterceptor
+import ru.profstroyservices.armdriver.data.diagnostics.DiagnosticJournal
 import ru.profstroyservices.armdriver.data.network.GatewayApi
 import javax.inject.Singleton
 
@@ -37,16 +39,17 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideOkHttpClient(authInterceptor: Interceptor): OkHttpClient {
+    fun provideOkHttpClient(authInterceptor: Interceptor, journal: DiagnosticJournal): OkHttpClient {
         val logging = HttpLoggingInterceptor().apply {
             level = if (BuildConfig.DEBUG) {
-                HttpLoggingInterceptor.Level.BODY
+                HttpLoggingInterceptor.Level.BASIC
             } else {
                 HttpLoggingInterceptor.Level.NONE
             }
         }
         return OkHttpClient.Builder()
             .addInterceptor(authInterceptor)
+            .addInterceptor(DiagnosticHttpInterceptor(journal))
             .addInterceptor(logging)
             .build()
     }

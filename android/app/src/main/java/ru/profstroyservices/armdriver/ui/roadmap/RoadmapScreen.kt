@@ -164,7 +164,7 @@ fun RoadmapScreen(
     fun launchCamera() {
         requestCamera {
             cameraDenied = false
-            photoLauncher.launch(PhotoCaptureRequest(EventTypes.SRYV, 0))
+            photoLauncher.launch(PhotoCaptureRequest(EventTypes.SRYV, 0, photoViewModel.assignmentId))
         }
     }
 

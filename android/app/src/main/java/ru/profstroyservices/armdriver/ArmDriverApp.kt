@@ -8,6 +8,8 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import dagger.hilt.android.HiltAndroidApp
+import ru.profstroyservices.armdriver.data.diagnostics.DiagnosticJournal
+import ru.profstroyservices.armdriver.data.diagnostics.DiagnosticUploader
 import ru.profstroyservices.armdriver.data.update.AppUpdater
 import ru.profstroyservices.armdriver.data.update.UPDATE_NOTIFICATION_CHANNEL_ID
 import ru.profstroyservices.armdriver.push.ASSIGNMENT_NOTIFICATION_CHANNEL_ID
@@ -18,15 +20,26 @@ import javax.inject.Inject
 class ArmDriverApp : Application() {
 
     @Inject lateinit var appUpdater: AppUpdater
+    @Inject lateinit var diagnostics: DiagnosticJournal
+    @Inject lateinit var diagnosticUploader: DiagnosticUploader
 
     override fun onCreate() {
         super.onCreate()
+        diagnosticUploader.start()
         createNotificationChannels()
         // Всё приложение на экране / всё свёрнуто — а не отдельное окно:
         // камера поверх главного экрана не считается «свернули».
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) = appUpdater.onAppForeground()
-            override fun onStop(owner: LifecycleOwner) = appUpdater.onAppBackground()
+            override fun onStart(owner: LifecycleOwner) {
+                diagnostics.note("app.foreground")
+                diagnosticUploader.requestUpload()
+                appUpdater.onAppForeground()
+            }
+
+            override fun onStop(owner: LifecycleOwner) {
+                diagnostics.note("app.background")
+                appUpdater.onAppBackground()
+            }
         })
     }
 

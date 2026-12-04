@@ -1,5 +1,7 @@
 package ru.profstroyservices.armdriver.push
 
+import ru.profstroyservices.armdriver.data.diagnostics.DiagnosticJournal
+
 import android.Manifest
 import android.app.PendingIntent
 import android.content.Intent
@@ -33,6 +35,7 @@ private const val NOTIFICATION_ID = 1001
 @AndroidEntryPoint
 class ArmDriverFirebaseMessagingService : FirebaseMessagingService() {
 
+    @Inject lateinit var diagnostics: DiagnosticJournal
     @Inject lateinit var pushRepository: PushRepository
     @Inject lateinit var states: AssignmentStateRepository
 
@@ -44,6 +47,7 @@ class ArmDriverFirebaseMessagingService : FirebaseMessagingService() {
     // очистке данных Google Play services и т.п. Дошлём его при первой же
     // возможности, не дожидаясь следующего онлайна вручную.
     override fun onNewToken(token: String) {
+        diagnostics.note("push.token_changed")
         scope.launch {
             pushRepository.registerToken(token).onFailure { Log.w("ArmDriverPush", "FCM token registration failed", it) }
         }
@@ -55,6 +59,7 @@ class ArmDriverFirebaseMessagingService : FirebaseMessagingService() {
     // срабатывает только когда приложение открыто — тогда системного показа
     // не будет вообще, если не показать самим.
     override fun onMessageReceived(message: RemoteMessage) {
+        diagnostics.note("push.received", "assignment_id" to message.data["assignment_id"], "kind" to message.data["type"])
         // Список кэширован локально — свежие данные подтянутся сами по
         // приходу в приложение (ON_RESUME), пуш только сигнал, что что-то
         // изменилось. Синхронный сетевой поход отсюда не нужен и рискованно

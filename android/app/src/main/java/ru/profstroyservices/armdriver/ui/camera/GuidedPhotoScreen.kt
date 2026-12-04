@@ -75,6 +75,7 @@ fun GuidedPhotoScreen(
     steps: List<PhotoStep>,
     startStep: Int,
     newFile: () -> File,
+    onDiagnostic: (String, Int, String?) -> Unit,
     onDone: (photos: List<CapturedPhoto>, completed: Boolean) -> Unit
 ) {
     val context = LocalContext.current
@@ -99,6 +100,7 @@ fun GuidedPhotoScreen(
     val isLastStep = stepIndex == steps.lastIndex
 
     fun accept(): List<CapturedPhoto> {
+        onDiagnostic("camera.side_confirmed", stepIndex + 1, null)
         val path = checkNotNull(currentPath)
         accepted = accepted + listOf(step.kind.code, path)
         currentPath = null
@@ -107,11 +109,13 @@ fun GuidedPhotoScreen(
     }
 
     fun cancel() {
+        onDiagnostic("camera.cancelled", stepIndex + 1, null)
         currentPath?.let { File(it).delete() }
         onDone(acceptedPhotos, false)
     }
 
     fun capture() {
+        onDiagnostic("camera.shutter", stepIndex + 1, null)
         val target = currentPath?.let(::File) ?: newFile().also { currentPath = it.absolutePath }
         stage = Stage.Capturing
         error = null
@@ -120,11 +124,13 @@ fun GuidedPhotoScreen(
             ContextCompat.getMainExecutor(context),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                    onDiagnostic("camera.file_saved", stepIndex + 1, null)
                     scope.launch {
                         val preview = withContext(Dispatchers.IO) { decodeUpright(target, ReviewMaxDimension) }
                         if (preview != null) {
                             stage = Stage.Review(preview.asImageBitmap())
                         } else {
+                            onDiagnostic("camera.decode_failed", stepIndex + 1, null)
                             error = "Снимок не сохранился. Попробуйте ещё раз."
                             stage = Stage.Aim
                         }
@@ -132,6 +138,7 @@ fun GuidedPhotoScreen(
                 }
 
                 override fun onError(exception: ImageCaptureException) {
+                    onDiagnostic("camera.capture_failed", stepIndex + 1, exception.javaClass.simpleName)
                     Log.e("GuidedPhotoScreen", "Capture failed", exception)
                     error = "Не удалось сделать снимок. Попробуйте ещё раз."
                     stage = Stage.Aim
@@ -154,6 +161,7 @@ fun GuidedPhotoScreen(
             else -> CameraPreview(
                 useCase = imageCapture,
                 onError = { e ->
+                    onDiagnostic("camera.bind_failed", stepIndex + 1, e.javaClass.simpleName)
                     Log.e("GuidedPhotoScreen", "Camera bind failed", e)
                     error = "Камера недоступна. Выйдите и попробуйте ещё раз."
                 },

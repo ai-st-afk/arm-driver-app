@@ -93,6 +93,7 @@ private val tabs = listOf(
 @Composable
 fun MainScaffold(
     startOnSettings: Boolean = false,
+    onScreenViewed: (String) -> Unit = {},
     navController: NavHostController = rememberNavController(),
     queueViewModel: QueueViewModel = hiltViewModel(),
     currentViewModel: CurrentAssignmentViewModel = hiltViewModel(),
@@ -100,6 +101,7 @@ fun MainScaffold(
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+    LaunchedEffect(backStackEntry) { currentDestination?.route?.let(onScreenViewed) }
     val queueState by queueViewModel.state.collectAsState()
     val current by currentViewModel.current.collectAsState()
     val updateState by updateViewModel.state.collectAsState()

@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
 import okio.Buffer
@@ -97,7 +98,15 @@ class DocumentRepositoryTest {
         val files = List(4) { capturedPhoto() }
         val sides = listOf("Спереди", "Сзади", "Слева", "Справа")
         repository.enqueueAssignmentPhotos(files.zip(sides), "d", "a", PhotoKind.VEHICLE_KEYS)
+        val dao = db.pendingPhotoDao()
+        suspend fun completed(driverId: String) = dao.observeCompleteVehiclePhotoKinds(
+            "a", driverId, listOf("vehicle_keys", "vehicle_medic"), sides, sides.size
+        ).first()
 
+        assertEquals(listOf("vehicle_keys"), completed("d"))
+        assertTrue(completed("another-driver").isEmpty())
+
+        repository.uploadPending()
         repository.uploadPending()
 
         assertEquals(4, api.uploads)
@@ -106,7 +115,9 @@ class DocumentRepositoryTest {
         assertEquals(listOf("vehicle_keys", "vehicle_keys", "vehicle_keys", "vehicle_keys"), api.kinds)
         assertTrue(api.takenAts.all { !it.isNullOrBlank() })
         assertTrue(files.all { !it.exists() })
-        assertTrue(db.pendingPhotoDao().getPending().isEmpty())
+        assertTrue(dao.getPending().isEmpty())
+        assertTrue(dao.getAllFilePaths().isEmpty())
+        assertEquals(listOf("vehicle_keys"), completed("d"))
     }
 
     // Не доставлено — файл обязан остаться, иначе отправлять будет нечего.
@@ -138,6 +149,7 @@ class DocumentRepositoryTest {
     }
 
     private class FakeUploadApi : GatewayApi {
+        override suspend fun uploadDiagnostics(batch: ru.profstroyservices.armdriver.data.diagnostics.DiagnosticBatch): ru.profstroyservices.armdriver.data.diagnostics.DiagnosticAck = error("not used")
         var fail = false
         var uploads = 0
         var lastEventId: String? = null

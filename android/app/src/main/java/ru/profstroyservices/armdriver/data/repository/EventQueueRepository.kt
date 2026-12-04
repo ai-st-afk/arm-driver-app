@@ -1,5 +1,7 @@
 package ru.profstroyservices.armdriver.data.repository
 
+import ru.profstroyservices.armdriver.data.diagnostics.DiagnosticJournal
+
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -21,7 +23,8 @@ internal const val TRIP_UNDO_WINDOW_MILLIS = 5_000L
 class EventQueueRepository @Inject constructor(
     private val dao: PendingEventDao,
     private val api: GatewayApi,
-    private val geoTagProvider: GeoTagProvider
+    private val geoTagProvider: GeoTagProvider,
+    private val diagnostics: DiagnosticJournal? = null
 ) {
     private val queueLock = Mutex()
 
@@ -61,7 +64,10 @@ class EventQueueRepository @Inject constructor(
                 dao.existsForTripVersion(assignmentId, type, tripId, assignmentVersion)
             else -> dao.exists(assignmentId, type, tripId)
         }
-        if (duplicate) return@withLock null
+        if (duplicate) {
+            diagnostics?.note("event.duplicate", "assignment_id" to assignmentId, "trip_id" to tripId, "kind" to type)
+            return@withLock null
+        }
         val id = UUID.randomUUID().toString()
         // Геометка необязательна; её получение ограничено одной секундой,
         // чтобы отсутствие сети/GMS не задержало локальную запись факта.
@@ -88,6 +94,8 @@ class EventQueueRepository @Inject constructor(
                 } else null
             )
         )
+        diagnostics?.note("event.queued", "assignment_id" to assignmentId, "trip_id" to tripId,
+            "event_id" to id, "kind" to type, "version" to assignmentVersion, "has_geo" to (geoFix != null))
         id
     }
 
@@ -96,7 +104,11 @@ class EventQueueRepository @Inject constructor(
     // удаляется (см. PendingEventEntity.cancelled) — остаётся видно в
     // «Истории» с пометкой «отменено». Возвращает false, если событие уже
     // отправлено в 1С — тогда отменять локально нечего, это уже факт.
-    suspend fun cancelPending(id: String): Boolean = queueLock.withLock { dao.markCancelled(id) > 0 }
+    suspend fun cancelPending(id: String): Boolean = queueLock.withLock {
+        val cancelled = dao.markCancelled(id) > 0
+        diagnostics?.note("event.cancel", "event_id" to id, "confirmed" to cancelled)
+        cancelled
+    }
 
     // То же самое, но по типу шага и рейсу — когда конкретный id события
     // уже не под рукой (кнопка «Отмена» открыта позже, не сразу после тапа).
@@ -125,6 +137,10 @@ class EventQueueRepository @Inject constructor(
         }
         if (unsent.isEmpty()) return
 
+        unsent.forEach { event ->
+            diagnostics?.note("event.upload_started", "assignment_id" to event.assignmentId,
+                "trip_id" to event.tripId, "event_id" to event.id, "kind" to event.type)
+        }
         val response = api.sendEvents(EventsRequest(events = unsent.map { it.toEventRequest() }))
         val confirmedAt = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
         val ids = unsent.map { it.id }.toSet()
@@ -132,6 +148,7 @@ class EventQueueRepository @Inject constructor(
             if (result.id !in ids) continue
             if (result.accepted) {
                 dao.markSent(result.id, confirmedAt)
+                diagnostics?.note("event.confirmed", "event_id" to result.id)
             } else {
                 // Причину отказа 1С присылает вместе с ответом — раньше мы её
                 // выбрасывали, и водитель видел только счётчик «не отправлено».
@@ -139,6 +156,7 @@ class EventQueueRepository @Inject constructor(
                 // чтобы при жалобе можно было сослаться на конкретный код, а не
                 // пересказывать текст своими словами.
                 val reason = result.error ?: "1С не приняла событие"
+                diagnostics?.note("event.rejected", "event_id" to result.id, "reason" to "one_c_rejected")
                 dao.markRejected(result.id, "$reason (${result.code ?: "one_c_rejected"})")
             }
         }

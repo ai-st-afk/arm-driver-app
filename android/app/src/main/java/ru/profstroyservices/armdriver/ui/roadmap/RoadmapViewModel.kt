@@ -1,5 +1,7 @@
 package ru.profstroyservices.armdriver.ui.roadmap
 
+import ru.profstroyservices.armdriver.data.diagnostics.DiagnosticJournal
+
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -66,7 +68,8 @@ class RoadmapViewModel @Inject constructor(
     private val photoCompletion: AssignmentPhotoCompletion,
     private val queue: QueueRepository,
     private val settings: DriverSettingsRepository,
-    private val updater: AppUpdater
+    private val updater: AppUpdater,
+    private val diagnostics: DiagnosticJournal
 ) : ViewModel() {
 
     private val assignmentId: String = checkNotNull(savedStateHandle["assignmentId"])
@@ -105,6 +108,9 @@ class RoadmapViewModel @Inject constructor(
     private fun markableState(): AssignmentState? {
         val state = currentState() ?: return null
         if (state.canMarkTrips) return state
+        diagnostics.note("trip.blocked", "assignment_id" to state.id, "version" to state.assignment.version,
+            "reason" to if (state.assignment.isReadOnly) "read_only" else state.phase.name,
+            "status" to state.assignment.status)
         emitFeedback(
             when {
                 state.phase == AssignmentPhase.REPLACED -> "Разнарядка заменена. Откройте новую разнарядку"
@@ -124,14 +130,21 @@ class RoadmapViewModel @Inject constructor(
 
     fun onTripAction(tripId: String, type: String, comment: String = "") {
         val occurredAt = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+        diagnostics.note("trip.action", "assignment_id" to assignmentId, "trip_id" to tripId, "kind" to type)
         if (type == EventTypes.PRIBYL_NA_POGRUZKU && updater.blocksNewTrip()) {
+            diagnostics.note("trip.blocked", "assignment_id" to assignmentId, "trip_id" to tripId, "reason" to "mandatory_update")
             emitFeedback("Сначала установите обязательное обновление приложения", null)
             return
         }
         val state = markableState() ?: return
-        if (!state.canMarkTripStep(tripId, type)) return
+        if (!state.canMarkTripStep(tripId, type)) {
+            diagnostics.note("trip.blocked", "assignment_id" to assignmentId, "trip_id" to tripId,
+                "kind" to type, "reason" to "stage_not_available", "expected" to state.activeTrip?.nextAction)
+            return
+        }
         viewModelScope.launch {
             if (!photoCompletion.isDone(state.id, PhotoKind.VEHICLE_KEYS)) {
+                diagnostics.note("trip.blocked", "assignment_id" to assignmentId, "trip_id" to tripId, "reason" to "vehicle_photos_missing")
                 emitFeedback("Сначала сфотографируйте машину с четырёх сторон после выдачи ключей", null)
                 return@launch
             }
@@ -144,6 +157,7 @@ class RoadmapViewModel @Inject constructor(
     fun onTripFailure(tripId: String, reason: String, comment: String, reasonCode: String?, photos: List<CapturedPhoto>) {
         val occurredAt = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
         val state = markableState()
+        diagnostics.note("trip.failure_action", "assignment_id" to assignmentId, "trip_id" to tripId, "count" to photos.size)
         val progress = state?.trips?.firstOrNull { it.trip.id == tripId }
         val cleanReason = reason.trim()
         val cleanComment = comment.trim()
@@ -152,6 +166,7 @@ class RoadmapViewModel @Inject constructor(
             (!progress.isClientRefusalAvailable && reasonCode != null) || (reasonCode == "Прочее" && cleanComment.isEmpty()) ||
             (reasonCode == "Качество" && photos.none { it.kind == ru.profstroyservices.armdriver.data.repository.PhotoKind.CARGO })
         ) {
+            diagnostics.note("trip.failure_blocked", "assignment_id" to assignmentId, "trip_id" to tripId, "reason" to "invalid_state_or_input")
             photos.forEach { File(it.path).delete() }
             return
         }

@@ -101,6 +101,9 @@ func runDocumentCleanup(logger *slog.Logger, store *storage.Store, cfg config.Co
 	assignmentTTL := time.Duration(cfg.AssignmentRetentionDays) * 24 * time.Hour
 
 	for {
+		if err := store.CleanupOldDiagnostics(time.Now()); err != nil {
+			logger.Error("diagnostic journal cleanup failed", "error", err)
+		}
 		deleted, err := store.CleanupOldDocuments(time.Now(), pendingTTL, deliveredTTL)
 		if err != nil {
 			logger.Error("document cleanup failed", "error", err)

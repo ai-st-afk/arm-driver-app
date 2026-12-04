@@ -1,5 +1,7 @@
 package ru.profstroyservices.armdriver.data.repository
 
+import ru.profstroyservices.armdriver.data.diagnostics.DiagnosticJournal
+
 import retrofit2.HttpException
 
 import ru.profstroyservices.armdriver.data.db.CachedAssignmentDao
@@ -19,7 +21,8 @@ import javax.inject.Singleton
 @Singleton
 class AssignmentRepository @Inject constructor(
     private val api: GatewayApi,
-    private val cache: CachedAssignmentDao
+    private val cache: CachedAssignmentDao,
+    private val diagnostics: DiagnosticJournal
 ) {
     private val mutationMutex = Mutex()
 
@@ -35,6 +38,12 @@ class AssignmentRepository @Inject constructor(
                     updatedAssignment(it, previous[it.id], driverId, updatedAt)
                 }
                 if (updates.isNotEmpty()) cache.upsertAll(updates)
+                updates.forEach { item ->
+                    val assignment = item.toAssignmentDto()
+                    diagnostics.note("assignment.cached", "assignment_id" to item.id,
+                        "version" to item.version, "status" to assignment.status, "role" to assignment.viewerRole)
+                }
+                diagnostics.note("assignment.list_updated", "count" to assignments.size)
                 assignments
             }.onFailure { if (it is CancellationException) throw it }
         }
@@ -67,11 +76,16 @@ class AssignmentRepository @Inject constructor(
             } catch (error: HttpException) {
                 if (error.code() == 403 && previous?.driverId == driverId && previous.toAssignmentDto().isReadOnly) {
                     cache.deleteForDriver(assignmentId, driverId)
+                    diagnostics.note("assignment.revoked", "assignment_id" to assignmentId)
                 }
                 throw error
             }
             updatedAssignment(assignment, previous, driverId, System.currentTimeMillis())
-                ?.let { cache.upsert(it) }
+                ?.let {
+                    cache.upsert(it)
+                    diagnostics.note("assignment.cached", "assignment_id" to it.id,
+                        "version" to it.version, "status" to assignment.status, "role" to assignment.viewerRole)
+                }
             assignment
         }
     }
@@ -83,7 +97,19 @@ internal fun updatedAssignment(
     driverId: String,
     updatedAt: Long
 ): CachedAssignmentEntity? {
-    if (previous != null && previous.driverId == driverId && assignment.version <= previous.version) return null
+    if (previous != null && previous.driverId == driverId) {
+        if (assignment.version < previous.version) return null
+        if (assignment.version == previous.version) {
+            val cached = previous.toAssignmentDto()
+            if (cached.vehicleKeysPhotosConfirmed == assignment.vehicleKeysPhotosConfirmed ||
+                cached.keysIssuedAt != assignment.keysIssuedAt || cached.driver.id != assignment.driver.id ||
+                cached.viewerRole != assignment.viewerRole) return null
+            // Служебное подтверждение доставки меняется независимо от версии 1С.
+            val json = cached.copy(vehicleKeysPhotosConfirmed = assignment.vehicleKeysPhotosConfirmed)
+                .toEntity(driverId, previous.updatedAt).assignmentJson
+            return previous.copy(assignmentJson = json)
+        }
+    }
     if (assignment.loadingTask != null) return assignment.toEntity(driverId, updatedAt)
     val freshIds = assignment.trips.map { it.id }.toSet()
     val vanished = previous?.toAssignmentDto()?.trips.orEmpty()
@@ -100,6 +126,7 @@ internal fun updatedAssignment(
         viewerRole = assignment.viewerRole,
         keysIssued = assignment.keysIssued,
         keysIssuedAt = assignment.keysIssuedAt,
+        vehicleKeysPhotosConfirmed = assignment.vehicleKeysPhotosConfirmed,
         keysAccepted = assignment.keysAccepted,
         keysAcceptedAt = assignment.keysAcceptedAt,
         shiftClosed = assignment.shiftClosed,

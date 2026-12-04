@@ -242,18 +242,19 @@ type assignmentResponse struct {
 	PlanReturn        string          `json:"plan_return,omitempty"`
 	// Механик выдал ключи — своим АРМ, отдельно от диспетчера. Без этого
 	// "Начать смену" на телефоне недоступна (см. AGENTS.md).
-	KeysIssued     bool               `json:"keys_issued"`
-	KeysIssuedAt   string             `json:"keys_issued_at,omitempty"`
-	KeysAccepted   bool               `json:"keys_accepted"`
-	KeysAcceptedAt string             `json:"keys_accepted_at,omitempty"`
-	ShiftClosed    bool               `json:"shift_closed"`
-	ShiftClosedAt  string             `json:"shift_closed_at,omitempty"`
-	ShiftStarted   bool               `json:"shift_started"`
-	ShiftStartedAt string             `json:"shift_started_at,omitempty"`
-	Replacement    *assignmentLinkXML `json:"replacement,omitempty"`
-	Basis          *assignmentLinkXML `json:"basis,omitempty"`
-	Trips          []tripResponse     `json:"trips"`
-	ShiftTotal     *cargoTotalXML     `json:"shift_total,omitempty"`
+	KeysIssued                 bool               `json:"keys_issued"`
+	KeysIssuedAt               string             `json:"keys_issued_at,omitempty"`
+	VehicleKeysPhotosConfirmed bool               `json:"vehicle_keys_photos_confirmed,omitempty"`
+	KeysAccepted               bool               `json:"keys_accepted"`
+	KeysAcceptedAt             string             `json:"keys_accepted_at,omitempty"`
+	ShiftClosed                bool               `json:"shift_closed"`
+	ShiftClosedAt              string             `json:"shift_closed_at,omitempty"`
+	ShiftStarted               bool               `json:"shift_started"`
+	ShiftStartedAt             string             `json:"shift_started_at,omitempty"`
+	Replacement                *assignmentLinkXML `json:"replacement,omitempty"`
+	Basis                      *assignmentLinkXML `json:"basis,omitempty"`
+	Trips                      []tripResponse     `json:"trips"`
+	ShiftTotal                 *cargoTotalXML     `json:"shift_total,omitempty"`
 }
 
 type eventsRequest struct {
