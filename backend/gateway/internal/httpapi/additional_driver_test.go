@@ -154,3 +154,39 @@ func TestAdditionalDriverDeliveryAndRevocation(t *testing.T) {
 	}
 	expectCard(primary, "driver", 3)
 }
+
+func TestDisabledPreviewKeepsTeamRosterOutOfMobileResponses(t *testing.T) {
+	api := newTestServer(t, config.Config{GatewayToken: "one-c", MobileToken: "mobile"})
+	routes := api.Routes()
+	const assignmentID = "9a27cf41-80e9-4404-912b-83c137052a91"
+	const primary = "052828a7-8684-4f4e-9f7d-ac6bbd03c877"
+	const trainee = "12105c65-6e16-47d7-8fab-37f7a9841ddd"
+	const extra = "fd332fc7-34e1-4cc7-9716-3f2a4aa6ca6f"
+	body := fmt.Sprintf(`<Разнарядка><Идентификатор>%s</Идентификатор><Версия>1</Версия><Водитель><Идентификатор>%s</Идентификатор></Водитель><Машина><Идентификатор>test</Идентификатор></Машина><Стажер><Идентификатор>%s</Идентификатор></Стажер><ДополнительныеВодители><Участник><Идентификатор>%s</Идентификатор></Участник></ДополнительныеВодители></Разнарядка>`, assignmentID, primary, trainee, extra)
+	post := httptest.NewRequest(http.MethodPost, "/api/1c/assignments", strings.NewReader(body))
+	post.Header.Set("X-Auth-Token", "one-c")
+	post.Header.Set("Content-Type", "application/xml")
+	rec := httptest.NewRecorder()
+	routes.ServeHTTP(rec, post)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("assignment: %d %s", rec.Code, rec.Body)
+	}
+
+	for _, tt := range []struct {
+		path   string
+		status int
+	}{
+		{"/api/mobile/assignments?driver_id=" + primary, http.StatusOK},
+		{"/api/mobile/assignments/" + assignmentID + "?driver_id=" + primary, http.StatusOK},
+		{"/api/mobile/assignments/" + assignmentID + "/xml", http.StatusForbidden},
+	} {
+		get := httptest.NewRequest(http.MethodGet, tt.path, nil)
+		get.Header.Set("X-Auth-Token", "mobile")
+		get.Header.Set("X-Client-Capabilities", "trainee-view, additional-driver-view")
+		rec := httptest.NewRecorder()
+		routes.ServeHTTP(rec, get)
+		if rec.Code != tt.status || strings.Contains(rec.Body.String(), trainee) || strings.Contains(rec.Body.String(), extra) {
+			t.Fatalf("%s: unexpected response %d %s", tt.path, rec.Code, rec.Body)
+		}
+	}
+}

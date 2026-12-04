@@ -33,7 +33,7 @@ services:
       - ./releases:/app/releases:ro
 
   gateway-prod:
-    image: arm-driver-app-gateway-prod:photo-20261127
+    image: arm-driver-app-gateway-prod:release-v65
     logging:
       driver: json-file
       options:

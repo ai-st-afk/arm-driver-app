@@ -452,7 +452,7 @@ func (s *Server) listAssignments(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
-		response := assignmentToResponse(assignment)
+		response := s.mobileAssignmentResponse(assignment)
 		if response.LoadingTask != nil && !clientSupports(r, "loading-task-view") {
 			continue
 		}
@@ -560,7 +560,7 @@ func (s *Server) assignmentByID(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	response := assignmentToResponse(assignment)
+	response := s.mobileAssignmentResponse(assignment)
 	if response.LoadingTask != nil && !clientSupports(r, "loading-task-view") {
 		writeJSONError(w, http.StatusForbidden, "unsupported_client", "для задачи погрузки нужно обновить приложение")
 		return
@@ -581,6 +581,14 @@ func (s *Server) assignmentByID(w http.ResponseWriter, r *http.Request) {
 }
 
 const reassignedReason = "Разнарядка передана другому водителю"
+
+func (s *Server) mobileAssignmentResponse(assignment assignmentXML) assignmentResponse {
+	if !s.cfg.TraineePreview {
+		assignment.Trainee = nil
+		assignment.AdditionalDrivers = nil
+	}
+	return assignmentToResponse(assignment)
+}
 
 func markReassigned(response *assignmentResponse) {
 	response.Status = statusCancelled
@@ -607,6 +615,17 @@ func (s *Server) assignmentByIDXML(w http.ResponseWriter, r *http.Request) {
 		s.logger.ErrorContext(r.Context(), "assignment read failed", "error", err, "assignment", id)
 		writeXMLError(w, http.StatusInternalServerError, "не удалось прочитать разнарядку")
 		return
+	}
+	if !s.cfg.TraineePreview {
+		var assignment assignmentXML
+		if err := xml.Unmarshal(raw, &assignment); err != nil {
+			writeXMLError(w, http.StatusInternalServerError, "не удалось прочитать разнарядку")
+			return
+		}
+		if assignment.Trainee != nil || len(assignment.AdditionalDrivers) != 0 {
+			writeXMLError(w, http.StatusForbidden, "выдача полного XML с составом участников отключена")
+			return
+		}
 	}
 	writeRawXML(w, http.StatusOK, raw, meta)
 }
