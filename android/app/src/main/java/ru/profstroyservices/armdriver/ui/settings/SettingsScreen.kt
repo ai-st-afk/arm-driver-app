@@ -46,11 +46,16 @@ fun SettingsScreen(
     val installAllowed by updateViewModel.installAllowed.collectAsState()
     val context = LocalContext.current
     var showService by remember { mutableStateOf(false) }
+    var showSupport by remember { mutableStateOf(false) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.retryIfMissing() }
 
     if (showService) {
         ServiceScreen(onClose = { showService = false })
+        return
+    }
+    if (showSupport) {
+        SupportScreen(onClose = { showSupport = false })
         return
     }
 
@@ -105,6 +110,9 @@ fun SettingsScreen(
 
             TextButton(onClick = { showService = true }) {
                 Text("Служебный вход")
+            }
+            TextButton(onClick = { showSupport = true }) {
+                Text("Служебный просмотр")
             }
         }
     }

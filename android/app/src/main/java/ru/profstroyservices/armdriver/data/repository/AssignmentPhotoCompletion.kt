@@ -38,12 +38,18 @@ class AssignmentPhotoCompletion @Inject constructor(
             val stored = photos.observeCompleteVehiclePhotoKinds(
                 assignmentId, driverId, requiredVehiclePhotoKinds.map { it.code }, vehiclePhotoSides, vehiclePhotoSides.size
             )
-            val recovered = assignments.observeForDriver(assignmentId, driverId)
-                .map { it?.toAssignmentDto()?.vehicleKeysPhotosConfirmed == true }
+            val confirmed = assignments.observeForDriver(assignmentId, driverId)
+                .map { row ->
+                    val assignment = row?.toAssignmentDto()
+                    buildSet {
+                        if (assignment?.vehicleKeysPhotosConfirmed == true) add(PhotoKind.VEHICLE_KEYS)
+                        if (assignment?.vehicleMedicPhotosConfirmed == true) add(PhotoKind.VEHICLE_MEDIC)
+                    }
+                }
             // Сохраняем совместимость с комплектами, отправленными предыдущей версией.
-            combine(stored, dataStore.data.map { it[completedPhotosKey].orEmpty() }, recovered) { kinds, legacy, recoveredKeys ->
+            combine(stored, dataStore.data.map { it[completedPhotosKey].orEmpty() }, confirmed) { kinds, legacy, delivered ->
                 requiredVehiclePhotoKinds.filter {
-                    it.code in kinds || "$assignmentId:${it.code}" in legacy || it == PhotoKind.VEHICLE_KEYS && recoveredKeys
+                    it.code in kinds || "$assignmentId:${it.code}" in legacy || it in delivered
                 }.toSet()
             }
         }.distinctUntilChanged()

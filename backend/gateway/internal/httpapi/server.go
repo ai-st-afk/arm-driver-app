@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"arm-driver-app/backend/gateway/internal/config"
@@ -37,11 +38,14 @@ const statusCancelled = "Отменена"
 const eventTypeAcknowledged = "Ознакомление"
 
 type Server struct {
-	cfg    config.Config
-	logger *slog.Logger
-	client *http.Client
-	store  *storage.Store
-	push   push.Sender
+	cfg                     config.Config
+	logger                  *slog.Logger
+	client                  *http.Client
+	store                   *storage.Store
+	push                    push.Sender
+	supportAuthMu           sync.Mutex
+	supportFailedAttempts   int
+	supportAttemptWindowEnd time.Time
 }
 
 func NewServer(cfg config.Config, logger *slog.Logger, client *http.Client, store *storage.Store, pushSender push.Sender) *Server {
@@ -60,6 +64,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/mobile/events", s.receiveEvents)
 	mux.HandleFunc("POST /api/mobile/documents", s.uploadDocument)
 	mux.HandleFunc("POST /api/mobile/diagnostics", s.receiveDiagnostics)
+	mux.HandleFunc("GET /api/support/assignments", s.supportAssignments)
+	mux.HandleFunc("GET /api/support/assignment", s.supportAssignment)
 	mux.HandleFunc("GET /api/mobile/drivers/{id}", s.driverByID)
 	mux.HandleFunc("GET /api/mobile/app/latest", s.latestAppVersion)
 	mux.HandleFunc("GET /api/mobile/app/download", s.downloadApp)
@@ -442,6 +448,7 @@ func (s *Server) listAssignments(w http.ResponseWriter, r *http.Request) {
 	slices.SortFunc(metas, func(a, b storage.AssignmentMeta) int { return b.ReceivedAt.Compare(a.ReceivedAt) })
 
 	assignments := make([]assignmentResponse, 0, len(metas))
+	photoCounts := s.requestVehiclePhotos(driverID)
 	for _, meta := range metas {
 		raw, latest, err := s.store.GetAssignment(meta.ID)
 		if err != nil {
@@ -465,7 +472,7 @@ func (s *Server) listAssignments(w http.ResponseWriter, r *http.Request) {
 			}
 			markReassigned(&response)
 		}
-		s.applyVehiclePhotoRecovery(r, assignment, driverID, &response)
+		s.applyVehiclePhotoCompletion(r, assignment, driverID, &response, photoCounts)
 		assignments = append(assignments, response)
 	}
 	writeJSON(w, http.StatusOK, assignmentsListResponse{Assignments: assignments})
@@ -579,24 +586,75 @@ func (s *Server) assignmentByID(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.applyVehiclePhotoRecovery(r, assignment, driverID, &response)
+	s.applyVehiclePhotoCompletion(r, assignment, driverID, &response, s.requestVehiclePhotos(driverID))
 	writeJSON(w, http.StatusOK, response)
 }
 
 const reassignedReason = "Разнарядка передана другому водителю"
 
-func (s *Server) applyVehiclePhotoRecovery(r *http.Request, assignment assignmentXML, driverID string, response *assignmentResponse) {
+func (s *Server) applyVehiclePhotoCompletion(r *http.Request, assignment assignmentXML, driverID string,
+	response *assignmentResponse, photoCounts func() (map[storage.VehiclePhotoScope]storage.VehiclePhotoCounts, error)) {
 	if driverID == "" || assignment.Driver.ID != driverID || !response.KeysIssued ||
 		response.ShiftClosed || response.LoadingTask != nil || strings.EqualFold(response.Status, statusCancelled) ||
 		strings.EqualFold(response.Status, "Заменена") {
 		return
 	}
-	confirmed, err := s.store.HasVehicleKeysRecovery(assignment.ID, driverID, assignment.KeysIssuedAt)
+	counts, err := s.vehiclePhotoCounts(assignment, photoCounts)
 	if err != nil {
-		s.logger.ErrorContext(r.Context(), "vehicle photo recovery check failed", "assignment", assignment.ID, "error", err)
+		s.logger.ErrorContext(r.Context(), "vehicle photo confirmation check failed", "assignment", assignment.ID, "error", err)
 		return
 	}
-	response.VehicleKeysPhotosConfirmed = confirmed
+	response.VehicleKeysPhotosConfirmed = counts.Keys == 4
+	response.VehicleMedicPhotosConfirmed = counts.Medic == 4
+}
+
+func (s *Server) requestVehiclePhotos(driverID string) func() (map[storage.VehiclePhotoScope]storage.VehiclePhotoCounts, error) {
+	return sync.OnceValues(func() (map[storage.VehiclePhotoScope]storage.VehiclePhotoCounts, error) {
+		return s.store.DeliveredVehiclePhotos(driverID)
+	})
+}
+
+func (s *Server) vehiclePhotoCounts(assignment assignmentXML,
+	photoCounts func() (map[storage.VehiclePhotoScope]storage.VehiclePhotoCounts, error)) (storage.VehiclePhotoCounts, error) {
+	byScope, err := photoCounts()
+	scope := storage.VehiclePhotoScope{AssignmentID: assignment.ID, VehicleID: assignment.Vehicle.ID, KeysIssuedAt: assignment.KeysIssuedAt}
+	counts := byScope[scope]
+	if err != nil || counts.Keys == 4 {
+		return counts, err
+	}
+	recovered, err := s.store.HasVehicleKeysRecovery(assignment.ID, assignment.Driver.ID, assignment.KeysIssuedAt)
+	if recovered {
+		counts.Keys = 4
+	}
+	return counts, err
+}
+
+func (s *Server) vehiclePhotoReceipt(doc storage.DocumentMeta, kind, side, takenAt string) *storage.VehiclePhotoReceipt {
+	if doc.TripID != "" || doc.AssignmentID == "" || (kind != "vehicle_keys" && kind != "vehicle_medic") {
+		return nil
+	}
+	switch side {
+	case "Спереди", "Сзади", "Слева", "Справа":
+	default:
+		return nil
+	}
+	raw, _, err := s.store.GetAssignment(doc.AssignmentID)
+	if err != nil {
+		return nil
+	}
+	var a assignmentXML
+	if xml.Unmarshal(raw, &a) != nil || a.Driver.ID != doc.DriverID || a.Vehicle.ID == "" ||
+		a.LoadingTask != nil || !strings.EqualFold(a.KeysIssued, "true") {
+		return nil
+	}
+	if a.KeysIssuedAt != "" {
+		issued, err := time.Parse(time.RFC3339, a.KeysIssuedAt)
+		taken, takenErr := time.Parse(time.RFC3339, takenAt)
+		if err != nil || takenErr != nil || taken.Before(issued) {
+			return nil
+		}
+	}
+	return &storage.VehiclePhotoReceipt{Kind: kind, Side: side, VehicleID: a.Vehicle.ID, KeysIssuedAt: a.KeysIssuedAt}
 }
 
 func (s *Server) mobileAssignmentResponse(assignment assignmentXML) assignmentResponse {
@@ -837,6 +895,7 @@ func (s *Server) uploadDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	receipt := s.vehiclePhotoReceipt(meta, kind, comment, takenAt)
 	result, err := s.forwardPhotoToOneC(r.Context(), photoID, assignmentID, tripID, eventID, kind, takenAt, comment, contentType, data)
 	if err != nil {
 		s.logger.ErrorContext(r.Context(), "1c photo forwarding failed", "request_id", w.Header().Get("X-Request-ID"), "error", err, "id", photoID)
@@ -857,7 +916,7 @@ func (s *Server) uploadDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.store.MarkDocumentDelivered(photoID, time.Now().UTC()); err != nil {
+	if err := s.store.ConfirmDocumentDelivery(meta, time.Now().UTC(), receipt); err != nil {
 		// Фото уже доехало до 1С — не роняем ответ телефону из-за локальной
 		// пометки, просто логируем: хуже будет держать файл дольше
 		// (pendingTTL вместо deliveredTTL), а не потерять доставку.

@@ -67,13 +67,21 @@ type indexFile struct {
 // и файл проживёт ещё недолго (см. CleanupOldDocuments) — до этого
 // момента 1С своей копии не имеет, поэтому храним дольше.
 type DocumentMeta struct {
-	ID           string     `json:"id"`
-	TripID       string     `json:"trip_id"`
-	DriverID     string     `json:"driver_id"`
-	AssignmentID string     `json:"assignment_id"`
-	ContentPath  string     `json:"content_path"`
-	ReceivedAt   time.Time  `json:"received_at"`
-	DeliveredAt  *time.Time `json:"delivered_at,omitempty"`
+	ID           string               `json:"id"`
+	TripID       string               `json:"trip_id"`
+	DriverID     string               `json:"driver_id"`
+	AssignmentID string               `json:"assignment_id"`
+	ContentPath  string               `json:"content_path"`
+	ReceivedAt   time.Time            `json:"received_at"`
+	DeliveredAt  *time.Time           `json:"delivered_at,omitempty"`
+	VehiclePhoto *VehiclePhotoReceipt `json:"vehicle_photo,omitempty"`
+}
+
+type VehiclePhotoReceipt struct {
+	Kind         string `json:"kind"`
+	Side         string `json:"side"`
+	VehicleID    string `json:"vehicle_id"`
+	KeysIssuedAt string `json:"keys_issued_at,omitempty"`
 }
 
 type documentsIndexFile struct {
@@ -215,6 +223,20 @@ func (s *Store) GetAssignment(id string) ([]byte, AssignmentMeta, error) {
 		return nil, AssignmentMeta{}, err
 	}
 	return raw, meta, nil
+}
+
+func (s *Store) ListAssignments() ([]AssignmentMeta, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	index, err := s.loadIndex()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]AssignmentMeta, 0, len(index.Assignments))
+	for _, meta := range index.Assignments {
+		out = append(out, meta)
+	}
+	return out, nil
 }
 
 // Если разнарядку вернули водителю, у которого она уже была, он снова
@@ -365,7 +387,7 @@ func (s *Store) SaveDocument(id, tripID, driverID, assignmentID, ext string, dat
 	}
 
 	// Повтор той же загрузки не должен терять уже проставленный DeliveredAt.
-	deliveredAt := idx.Documents[id].DeliveredAt
+	previous := idx.Documents[id]
 
 	meta := DocumentMeta{
 		ID:           id,
@@ -374,7 +396,12 @@ func (s *Store) SaveDocument(id, tripID, driverID, assignmentID, ext string, dat
 		AssignmentID: assignmentID,
 		ContentPath:  contentPath,
 		ReceivedAt:   time.Now().UTC(),
-		DeliveredAt:  deliveredAt,
+		DeliveredAt:  previous.DeliveredAt,
+	}
+	if previous.AssignmentID == assignmentID && previous.DriverID == driverID && previous.TripID == tripID {
+		meta.VehiclePhoto = previous.VehiclePhoto
+	} else {
+		meta.DeliveredAt = nil
 	}
 	idx.Documents[id] = meta
 	if err := s.saveDocuments(idx); err != nil {
@@ -387,6 +414,14 @@ func (s *Store) SaveDocument(id, tripID, driverID, assignmentID, ext string, dat
 // с этого момента для файла действует более короткий срок хранения
 // (см. CleanupOldDocuments).
 func (s *Store) MarkDocumentDelivered(id string, deliveredAt time.Time) error {
+	return s.markDocumentDelivered(id, time.Time{}, deliveredAt, nil)
+}
+
+func (s *Store) ConfirmDocumentDelivery(doc DocumentMeta, deliveredAt time.Time, receipt *VehiclePhotoReceipt) error {
+	return s.markDocumentDelivered(doc.ID, doc.ReceivedAt, deliveredAt, receipt)
+}
+
+func (s *Store) markDocumentDelivered(id string, receivedAt, deliveredAt time.Time, receipt *VehiclePhotoReceipt) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -398,7 +433,13 @@ func (s *Store) MarkDocumentDelivered(id string, deliveredAt time.Time) error {
 	if !ok {
 		return ErrNotFound
 	}
-	meta.DeliveredAt = &deliveredAt
+	if !receivedAt.IsZero() && !receivedAt.Equal(meta.ReceivedAt) {
+		return errors.New("метаданные фото обновились параллельной загрузкой")
+	}
+	if meta.DeliveredAt == nil {
+		meta.DeliveredAt = &deliveredAt
+		meta.VehiclePhoto = receipt
+	}
 	idx.Documents[id] = meta
 	return s.saveDocuments(idx)
 }

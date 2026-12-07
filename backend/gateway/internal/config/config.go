@@ -6,19 +6,20 @@ import (
 )
 
 type Config struct {
-	HTTPPort        string
-	DataDir         string
-	GatewayToken    string
-	MobileToken     string
-	OneCBaseURL     string
-	OneCToken       string
-	OneCEventsURL   string
-	OneCPhotoURL    string
-	OneCUsername    string
-	OneCPassword    string
-	FCMCredsFile    string
-	DispatcherPhone string
-	TraineePreview  bool
+	HTTPPort            string
+	DataDir             string
+	GatewayToken        string
+	MobileToken         string
+	SupportViewPassword string
+	OneCBaseURL         string
+	OneCToken           string
+	OneCEventsURL       string
+	OneCPhotoURL        string
+	OneCUsername        string
+	OneCPassword        string
+	FCMCredsFile        string
+	DispatcherPhone     string
+	TraineePreview      bool
 
 	// Папка с APK для самообновления приложения: latest.json + сам файл.
 	// Выкладывается скриптом tools/release-apk.sh, шлюз только читает.
@@ -52,13 +53,14 @@ type Config struct {
 func FromEnv() Config {
 	baseURL := os.Getenv("ONE_C_BASE_URL")
 	return Config{
-		HTTPPort:      env("HTTP_PORT", "8080"),
-		DataDir:       env("DATA_DIR", "./data"),
-		GatewayToken:  os.Getenv("GATEWAY_TOKEN"),
-		MobileToken:   os.Getenv("MOBILE_TOKEN"),
-		OneCBaseURL:   baseURL,
-		OneCToken:     os.Getenv("ONE_C_TOKEN"),
-		OneCEventsURL: baseURL + "/prtr_driver/events",
+		HTTPPort:            env("HTTP_PORT", "8080"),
+		DataDir:             env("DATA_DIR", "./data"),
+		GatewayToken:        os.Getenv("GATEWAY_TOKEN"),
+		MobileToken:         os.Getenv("MOBILE_TOKEN"),
+		SupportViewPassword: os.Getenv("SUPPORT_VIEW_PASSWORD"),
+		OneCBaseURL:         baseURL,
+		OneCToken:           os.Getenv("ONE_C_TOKEN"),
+		OneCEventsURL:       baseURL + "/prtr_driver/events",
 		// URL-шаблон в 1С зарегистрирован как "Photo" (с большой буквы) —
 		// в отличие от "events", он регистрозависим и с маленькой буквы
 		// отдаёт 404 (проверено curl'ом напрямую разработчиком 1С).

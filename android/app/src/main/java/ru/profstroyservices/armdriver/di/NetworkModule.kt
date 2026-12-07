@@ -31,6 +31,9 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideAuthInterceptor(): Interceptor = Interceptor { chain ->
+        if (chain.request().url.encodedPath.contains("/api/support/")) {
+            return@Interceptor chain.proceed(chain.request())
+        }
         val request = chain.request().newBuilder()
             .addHeader("X-Auth-Token", BuildConfig.GATEWAY_MOBILE_TOKEN)
             .build()
@@ -50,7 +53,13 @@ object NetworkModule {
         return OkHttpClient.Builder()
             .addInterceptor(authInterceptor)
             .addInterceptor(DiagnosticHttpInterceptor(journal))
-            .addInterceptor(logging)
+            .addInterceptor { chain ->
+                if (chain.request().url.encodedPath.contains("/api/support/")) {
+                    chain.proceed(chain.request())
+                } else {
+                    logging.intercept(chain)
+                }
+            }
             .build()
     }
 

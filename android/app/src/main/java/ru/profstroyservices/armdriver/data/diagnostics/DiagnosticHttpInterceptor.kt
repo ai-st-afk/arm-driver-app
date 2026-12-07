@@ -11,7 +11,7 @@ internal class DiagnosticHttpInterceptor(private val journal: DiagnosticJournal)
         val original = chain.request()
         val segments = original.url.pathSegments
         val route = segments.dropWhile { it != "api" }.joinToString("/")
-        if (route == DIAGNOSTICS_PATH) return chain.proceed(original)
+        if (route == DIAGNOSTICS_PATH || route.startsWith("api/support/")) return chain.proceed(original)
         val routeName = when (route) {
             "api/mobile/assignments", "api/mobile/events", "api/mobile/documents", "api/mobile/devices",
             "api/mobile/app/latest", "api/mobile/app/download" -> route

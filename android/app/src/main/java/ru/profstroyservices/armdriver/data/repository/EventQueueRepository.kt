@@ -1,13 +1,14 @@
 package ru.profstroyservices.armdriver.data.repository
 
-import ru.profstroyservices.armdriver.data.diagnostics.DiagnosticJournal
-
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import retrofit2.HttpException
 import ru.profstroyservices.armdriver.data.db.PendingEventDao
 import ru.profstroyservices.armdriver.data.db.PendingEventEntity
 import ru.profstroyservices.armdriver.data.db.toEventRequest
+import ru.profstroyservices.armdriver.data.diagnostics.DiagnosticJournal
 import ru.profstroyservices.armdriver.data.location.GeoTagProvider
 import ru.profstroyservices.armdriver.data.network.EventsRequest
 import ru.profstroyservices.armdriver.data.network.GatewayApi
@@ -141,7 +142,18 @@ class EventQueueRepository @Inject constructor(
             diagnostics?.note("event.upload_started", "assignment_id" to event.assignmentId,
                 "trip_id" to event.tripId, "event_id" to event.id, "kind" to event.type)
         }
-        val response = api.sendEvents(EventsRequest(events = unsent.map { it.toEventRequest() }))
+        val response = try {
+            api.sendEvents(EventsRequest(events = unsent.map { it.toEventRequest() }))
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            unsent.forEach { event ->
+                diagnostics?.note("event.upload_failed", "assignment_id" to event.assignmentId,
+                    "event_id" to event.id, "kind" to event.type,
+                    "exception" to error.javaClass.simpleName, "reason" to (error as? HttpException)?.let { "HTTP ${it.code()}" })
+            }
+            throw error
+        }
         val confirmedAt = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
         val ids = unsent.map { it.id }.toSet()
         for (result in response.events) {

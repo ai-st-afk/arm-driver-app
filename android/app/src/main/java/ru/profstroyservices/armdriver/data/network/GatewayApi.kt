@@ -4,6 +4,7 @@ import okhttp3.MultipartBody
 import okhttp3.RequestBody
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.Headers
 import retrofit2.http.Multipart
 import retrofit2.http.POST
@@ -17,6 +18,18 @@ interface GatewayApi {
 
     @POST("api/mobile/diagnostics")
     suspend fun uploadDiagnostics(@Body batch: DiagnosticBatch): DiagnosticAck
+
+    @GET("api/support/assignments")
+    suspend fun findSupportAssignments(
+        @Header("Authorization") authorization: String,
+        @Query("q") query: String
+    ): SupportAssignmentsDto
+
+    @GET("api/support/assignment")
+    suspend fun getSupportAssignment(
+        @Header("Authorization") authorization: String,
+        @Query("assignment_id") assignmentId: String
+    ): SupportSnapshotDto
 
     @Headers("X-Client-Capabilities: trainee-view,loading-task-view,additional-driver-view")
     @GET("api/mobile/assignments")

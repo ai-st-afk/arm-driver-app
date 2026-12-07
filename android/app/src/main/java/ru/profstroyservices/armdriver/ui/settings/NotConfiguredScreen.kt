@@ -25,9 +25,14 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun NotConfiguredScreen() {
     var showService by remember { mutableStateOf(false) }
+    var showSupport by remember { mutableStateOf(false) }
 
     if (showService) {
         ServiceScreen(onClose = { showService = false })
+        return
+    }
+    if (showSupport) {
+        SupportScreen(onClose = { showSupport = false })
         return
     }
 
@@ -56,6 +61,9 @@ fun NotConfiguredScreen() {
                 modifier = Modifier.padding(top = 32.dp)
             ) {
                 Text("Служебный вход")
+            }
+            TextButton(onClick = { showSupport = true }) {
+                Text("Служебный просмотр")
             }
         }
     }

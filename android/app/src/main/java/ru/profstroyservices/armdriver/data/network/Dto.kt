@@ -141,6 +141,7 @@ data class AssignmentDto(
     @SerialName("keys_issued") val keysIssued: Boolean = false,
     @SerialName("keys_issued_at") val keysIssuedAt: String? = null,
     @SerialName("vehicle_keys_photos_confirmed") val vehicleKeysPhotosConfirmed: Boolean = false,
+    @SerialName("vehicle_medic_photos_confirmed") val vehicleMedicPhotosConfirmed: Boolean = false,
     @SerialName("keys_accepted") val keysAccepted: Boolean = false,
     @SerialName("keys_accepted_at") val keysAcceptedAt: String? = null,
     @SerialName("shift_closed") val shiftClosed: Boolean = false,

@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -15,6 +16,50 @@ const diagnosticDailyFiles = 10000
 const diagnosticRetention = 14 * 24 * time.Hour
 
 var ErrDiagnosticQuota = errors.New("diagnostic journal daily quota reached")
+
+func (s *Store) VisitDiagnosticBatches(ctx context.Context, now time.Time, visit func([]byte) error) error {
+	root := filepath.Join(s.dir, "diagnostics")
+	cutoff := now.UTC().Add(-diagnosticRetention).Format(time.DateOnly)
+	days, err := os.ReadDir(root)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, day := range days {
+		if _, err := time.Parse(time.DateOnly, day.Name()); err != nil || !day.IsDir() || day.Name() < cutoff {
+			continue
+		}
+		dir := filepath.Join(root, day.Name())
+		files, err := os.ReadDir(dir)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		for _, file := range files {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if !file.Type().IsRegular() || filepath.Ext(file.Name()) != ".json" {
+				continue
+			}
+			raw, err := os.ReadFile(filepath.Join(dir, file.Name()))
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if err := visit(raw); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
 
 func (s *Store) SaveDiagnostics(now time.Time, key string, data []byte) error {
 	s.diagnosticMu.Lock()

@@ -101,11 +101,15 @@ internal fun updatedAssignment(
         if (assignment.version < previous.version) return null
         if (assignment.version == previous.version) {
             val cached = previous.toAssignmentDto()
-            if (cached.vehicleKeysPhotosConfirmed == assignment.vehicleKeysPhotosConfirmed ||
+            if ((cached.vehicleKeysPhotosConfirmed == assignment.vehicleKeysPhotosConfirmed &&
+                    cached.vehicleMedicPhotosConfirmed == assignment.vehicleMedicPhotosConfirmed) ||
                 cached.keysIssuedAt != assignment.keysIssuedAt || cached.driver.id != assignment.driver.id ||
-                cached.viewerRole != assignment.viewerRole) return null
+                cached.viewerRole != assignment.viewerRole || cached.vehicle.id != assignment.vehicle.id) return null
             // Служебное подтверждение доставки меняется независимо от версии 1С.
-            val json = cached.copy(vehicleKeysPhotosConfirmed = assignment.vehicleKeysPhotosConfirmed)
+            val json = cached.copy(
+                vehicleKeysPhotosConfirmed = assignment.vehicleKeysPhotosConfirmed,
+                vehicleMedicPhotosConfirmed = assignment.vehicleMedicPhotosConfirmed
+            )
                 .toEntity(driverId, previous.updatedAt).assignmentJson
             return previous.copy(assignmentJson = json)
         }
@@ -127,6 +131,7 @@ internal fun updatedAssignment(
         keysIssued = assignment.keysIssued,
         keysIssuedAt = assignment.keysIssuedAt,
         vehicleKeysPhotosConfirmed = assignment.vehicleKeysPhotosConfirmed,
+        vehicleMedicPhotosConfirmed = assignment.vehicleMedicPhotosConfirmed,
         keysAccepted = assignment.keysAccepted,
         keysAcceptedAt = assignment.keysAcceptedAt,
         shiftClosed = assignment.shiftClosed,

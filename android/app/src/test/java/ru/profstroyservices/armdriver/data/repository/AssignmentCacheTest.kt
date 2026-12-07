@@ -41,6 +41,9 @@ class AssignmentCacheTest {
         assertNull(updatedAssignment(confirmation.copy(keysIssuedAt = "2026-10-16T09:00:00+03:00"), cached, "driver", 200))
         assertNull(updatedAssignment(confirmation.copy(driver = PersonDto("other")), cached, "driver", 200))
         assertEquals(issued, updatedAssignment(issued, updated, "driver", 300)!!.toAssignmentDto())
+        val afterMedic = issued.copy(vehicleKeysPhotosConfirmed = true, vehicleMedicPhotosConfirmed = true)
+        assertEquals(afterMedic, updatedAssignment(afterMedic, updated, "driver", 400)!!.toAssignmentDto())
+        assertNull(updatedAssignment(afterMedic.copy(vehicle = VehicleDto("another")), updated, "driver", 400))
     }
 
     @Test
