@@ -15,7 +15,16 @@ plugins {
 // не инициализируются (собственные Firebase-вызовы обёрнуты runCatching),
 // но сама сборка не ломается. Как появится файл — положить в app/ и плагин
 // подключится сам, без правки этого файла.
-if (file("google-services.json").exists()) {
+val buildTarget = System.getenv("ARM_DRIVER_BUILD_TARGET")
+    ?: if (System.getenv("ARM_DRIVER_GATEWAY_BASE_URL")?.contains("/prod/") == true) "prod" else "test3"
+require(buildTarget in setOf("prod", "test3", "legacy-recovery")) {
+    "Invalid ARM_DRIVER_BUILD_TARGET"
+}
+val appId = if (buildTarget == "test3") "ru.profstroyservices.armdriver.test3" else "ru.profstroyservices.armdriver"
+val firebaseConfig = file("google-services.json")
+val hasFirebaseClient = firebaseConfig.exists() &&
+    Regex("\"package_name\"\\s*:\\s*\"${Regex.escape(appId)}\"").containsMatchIn(firebaseConfig.readText())
+if (hasFirebaseClient) {
     apply(plugin = "com.google.gms.google-services")
 }
 
@@ -33,26 +42,31 @@ fun localProperty(key: String, default: String): String =
         else -> null
     } ?: localProperties.getProperty(key) ?: default)
 
-val buildTarget = System.getenv("ARM_DRIVER_BUILD_TARGET")
-    ?: if (System.getenv("ARM_DRIVER_GATEWAY_BASE_URL")?.contains("/prod/") == true) "prod" else "test3"
-require(buildTarget == "prod" || buildTarget == "test3") {
-    "ARM_DRIVER_BUILD_TARGET must be prod or test3"
-}
+System.getenv("ARM_DRIVER_ISOLATED_BUILD_DIR")?.let { layout.buildDirectory.set(file(it)) }
 
 android {
     namespace = "ru.profstroyservices.armdriver"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "ru.profstroyservices.armdriver"
+        applicationId = appId
         minSdk = 29
         targetSdk = 35
-        versionCode = 68
-        versionName = if (buildTarget == "test3") "0.9.28-test3" else "0.9.28"
+        versionCode = when (buildTarget) {
+            "prod" -> 70
+            "legacy-recovery" -> 69
+            else -> 70
+        }
+        versionName = when (buildTarget) {
+            "prod" -> "0.9.30"
+            "legacy-recovery" -> "0.9.29-test3-recovery"
+            else -> "0.9.30-test3"
+        }
         manifestPlaceholders["appLabel"] =
-            if (buildTarget == "test3") "АРМ водителя (ТЕСТ)" else "АРМ водителя"
+            if (buildTarget == "prod") "АРМ водителя" else "АРМ водителя (ТЕСТ)"
 
-        buildConfigField("boolean", "IS_TEST_BUILD", (buildTarget == "test3").toString())
+        buildConfigField("boolean", "IS_TEST_BUILD", (buildTarget != "prod").toString())
+        buildConfigField("boolean", "LEGACY_RECOVERY_BUILD", (buildTarget == "legacy-recovery").toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

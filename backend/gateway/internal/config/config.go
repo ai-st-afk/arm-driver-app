@@ -23,7 +23,8 @@ type Config struct {
 
 	// Папка с APK для самообновления приложения: latest.json + сам файл.
 	// Выкладывается скриптом tools/release-apk.sh, шлюз только читает.
-	ReleasesDir string
+	ReleasesDir             string
+	IsolatedTestReleasesDir string
 
 	// Сроки хранения фото документов (technical delivery-cache, не источник
 	// истины) — см. DEVLOG: 90 дней, пока фото не подтверждено доставленным
@@ -64,13 +65,14 @@ func FromEnv() Config {
 		// URL-шаблон в 1С зарегистрирован как "Photo" (с большой буквы) —
 		// в отличие от "events", он регистрозависим и с маленькой буквы
 		// отдаёт 404 (проверено curl'ом напрямую разработчиком 1С).
-		OneCPhotoURL:    baseURL + "/prtr_driver/Photo",
-		OneCUsername:    os.Getenv("ONE_C_USERNAME"),
-		OneCPassword:    os.Getenv("ONE_C_PASSWORD"),
-		FCMCredsFile:    os.Getenv("FCM_SERVICE_ACCOUNT_FILE"),
-		DispatcherPhone: os.Getenv("DISPATCHER_PHONE"),
-		TraineePreview:  os.Getenv("ENABLE_TRAINEE_PREVIEW") == "true",
-		ReleasesDir:     env("RELEASES_DIR", "./releases"),
+		OneCPhotoURL:            baseURL + "/prtr_driver/Photo",
+		OneCUsername:            os.Getenv("ONE_C_USERNAME"),
+		OneCPassword:            os.Getenv("ONE_C_PASSWORD"),
+		FCMCredsFile:            os.Getenv("FCM_SERVICE_ACCOUNT_FILE"),
+		DispatcherPhone:         os.Getenv("DISPATCHER_PHONE"),
+		TraineePreview:          os.Getenv("ENABLE_TRAINEE_PREVIEW") == "true",
+		ReleasesDir:             env("RELEASES_DIR", "./releases"),
+		IsolatedTestReleasesDir: os.Getenv("ISOLATED_TEST_RELEASES_DIR"),
 
 		DocumentPendingRetentionDays:   envInt("DOCUMENT_PENDING_RETENTION_DAYS", 90),
 		DocumentDeliveredRetentionDays: envInt("DOCUMENT_DELIVERED_RETENTION_DAYS", 7),

@@ -31,6 +31,7 @@ import ru.profstroyservices.armdriver.BuildConfig
 import ru.profstroyservices.armdriver.data.network.AppReleaseDto
 import ru.profstroyservices.armdriver.data.network.GatewayApi
 import ru.profstroyservices.armdriver.data.network.userMessage
+import ru.profstroyservices.armdriver.data.settings.DriverSettingsRepository
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -76,7 +77,8 @@ class AppUpdater @Inject constructor(
     @ApplicationContext private val context: Context,
     private val api: GatewayApi,
     authInterceptor: Interceptor,
-    private val diagnostics: DiagnosticJournal
+    private val diagnostics: DiagnosticJournal,
+    private val driverSettings: DriverSettingsRepository
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val dir = File(context.filesDir, "updates")
@@ -85,6 +87,9 @@ class AppUpdater @Inject constructor(
     // оно читает ответ целиком в память — 15 МБ APK в лог.
     private val downloadClient = OkHttpClient.Builder().addInterceptor(authInterceptor).addInterceptor(DiagnosticHttpInterceptor(diagnostics)).build()
     private val downloadUrl = BuildConfig.GATEWAY_BASE_URL.trimEnd('/') + "/api/mobile/app/download"
+    private val publicDownloadClient by lazy {
+        OkHttpClient.Builder().addInterceptor(DiagnosticHttpInterceptor(diagnostics)).build()
+    }
 
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
@@ -168,8 +173,13 @@ class AppUpdater @Inject constructor(
     private suspend fun runCheck() {
         if (staleSessionsCleared.compareAndSet(false, true)) abandonStaleSessions()
         if (ready == null) _state.value = UpdateState.Checking
+        var restoringProduction = false
         val release = try {
-            api.latestApp()
+            val recovery = if (BuildConfig.LEGACY_RECOVERY_BUILD) {
+                driverSettings.existingDeviceId()?.let { api.recoveryApp(it) }?.body()
+            } else null
+            restoringProduction = recovery != null
+            recovery ?: api.latestApp()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -180,6 +190,11 @@ class AppUpdater @Inject constructor(
                 Log.w(TAG, "update check failed", e)
                 _state.value = UpdateState.CheckFailed("Не удалось проверить обновления. ${e.userMessage()}")
             }
+            return
+        }
+        val expectsTest = BuildConfig.IS_TEST_BUILD && !restoringProduction
+        if (release.versionName.contains("-test3") != expectsTest) {
+            _state.value = UpdateState.CheckFailed("Сервер предложил обновление другого контура. (update_channel)")
             return
         }
         if (release.versionCode <= BuildConfig.VERSION_CODE) {
@@ -195,7 +210,7 @@ class AppUpdater @Inject constructor(
             ready = null
             _mandatoryReady.value = false
             try {
-                download(release, apk)
+                download(release, apk, restoringProduction)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -211,19 +226,21 @@ class AppUpdater @Inject constructor(
         if (!foreground) installInBackground()
     }
 
-    private fun download(release: AppReleaseDto, target: File) {
+    private fun download(release: AppReleaseDto, target: File, restoringProduction: Boolean) {
+        val client = if (restoringProduction) publicDownloadClient else downloadClient
+        val url = if (restoringProduction) "https://arm-driver.profstroy-services.ru/prod/download" else downloadUrl
         dir.mkdirs()
         dir.listFiles()?.filter { !it.name.startsWith(target.name) }?.forEach { it.delete() }
         val part = File(dir, target.name + ".part")
         var offset = part.length()
         if (offset < release.size) {
             _state.value = UpdateState.Downloading(release.versionName, percent(offset, release.size))
-            val request = Request.Builder().url(downloadUrl).apply {
+            val request = Request.Builder().url(url).apply {
                 // If-Range: если на сервере уже другой файл, он отдаст его
                 // целиком, а не хвост чужого файла к нашему началу.
                 if (offset > 0) header("Range", "bytes=$offset-").header("If-Range", "\"${release.sha256}\"")
             }.build()
-            downloadClient.newCall(request).execute().use { response ->
+            client.newCall(request).execute().use { response ->
                 val append = when (response.code) {
                     206 -> true
                     200 -> false
@@ -260,7 +277,8 @@ class AppUpdater @Inject constructor(
         } else {
             context.packageManager.getPackageArchiveInfo(part.path, 0)
         }
-        if (info?.packageName != context.packageName || info.longVersionCode != release.versionCode.toLong()) {
+        if (info?.packageName != context.packageName || info.longVersionCode != release.versionCode.toLong() ||
+            info.versionName != release.versionName) {
             part.delete()
             throw UpdateException("На сервере неверный файл обновления. (update_mismatch)")
         }

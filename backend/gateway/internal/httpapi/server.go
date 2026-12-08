@@ -68,6 +68,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/support/assignment", s.supportAssignment)
 	mux.HandleFunc("GET /api/mobile/drivers/{id}", s.driverByID)
 	mux.HandleFunc("GET /api/mobile/app/latest", s.latestAppVersion)
+	mux.HandleFunc("GET /api/mobile/app/recovery", s.recoveryAppVersion)
 	mux.HandleFunc("GET /api/mobile/app/download", s.downloadApp)
 	mux.HandleFunc("GET /download", s.publicDownloadApp)
 	mux.HandleFunc("/web", webGone)

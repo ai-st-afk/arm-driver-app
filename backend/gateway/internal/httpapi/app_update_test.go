@@ -171,3 +171,29 @@ func TestPublicDownloadAlwaysServesCurrentReleaseWithoutToken(t *testing.T) {
 		t.Fatalf("authenticated endpoint without token: status = %d", protected.Code)
 	}
 }
+
+func TestIsolatedTestAppReceivesOnlyItsOwnRelease(t *testing.T) {
+	api := newReleaseServer(t, testManifest, []byte("legacy"))
+	api.cfg.IsolatedTestReleasesDir = t.TempDir()
+	app := http.Header{"X-Client-Application-Id": {"ru.profstroyservices.armdriver.test3"}}
+	if rec := getApp(api, "/api/mobile/app/latest", app); rec.Code != http.StatusNotFound {
+		t.Fatalf("isolated fell back to legacy: %d %s", rec.Code, rec.Body)
+	}
+	if err := os.WriteFile(filepath.Join(api.cfg.IsolatedTestReleasesDir, "latest.json"),
+		[]byte(strings.ReplaceAll(testManifest, "0.9.0", "0.9.30-test3")), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(api.cfg.IsolatedTestReleasesDir, "arm-driver-0.9.30-test3.apk"),
+		[]byte("isolated"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if rec := getApp(api, "/api/mobile/app/download", app); rec.Body.String() != "isolated" {
+		t.Fatalf("isolated download: %d %s", rec.Code, rec.Body)
+	}
+	if rec := getApp(api, "/api/mobile/app/download", nil); rec.Body.String() != "legacy" {
+		t.Fatalf("legacy changed routes: %d %s", rec.Code, rec.Body)
+	}
+	if rec := getApp(api, "/download", nil); rec.Body.String() != "isolated" {
+		t.Fatalf("public test download: %d %s", rec.Code, rec.Body)
+	}
+}

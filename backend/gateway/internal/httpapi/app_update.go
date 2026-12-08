@@ -36,8 +36,8 @@ var errNoRelease = errors.New("no release published")
 
 // Манифест читается на каждый запрос: выкладка новой версии не требует
 // перезапуска шлюза. Имя файла — только из самой папки, без путей.
-func (s *Server) loadRelease() (releaseManifest, string, error) {
-	raw, err := os.ReadFile(filepath.Join(s.cfg.ReleasesDir, "latest.json"))
+func loadRelease(dir string) (releaseManifest, string, error) {
+	raw, err := os.ReadFile(filepath.Join(dir, "latest.json"))
 	if errors.Is(err, fs.ErrNotExist) {
 		return releaseManifest{}, "", errNoRelease
 	}
@@ -53,7 +53,18 @@ func (s *Server) loadRelease() (releaseManifest, string, error) {
 		manifest.MinSupportedVersionCode < 0 || manifest.MinSupportedVersionCode > manifest.VersionCode {
 		return releaseManifest{}, "", errors.New("latest.json: неверная версия, порог обязательного обновления, sha256 или имя файла")
 	}
-	return manifest, filepath.Join(s.cfg.ReleasesDir, name), nil
+	return manifest, filepath.Join(dir, name), nil
+}
+
+func (s *Server) appRelease(r *http.Request, public bool) (releaseManifest, string, error) {
+	isolated := s.cfg.IsolatedTestReleasesDir
+	if isolated != "" && (public || r.Header.Get("X-Client-Application-Id") == "ru.profstroyservices.armdriver.test3") {
+		manifest, path, err := loadRelease(isolated)
+		if !public || !errors.Is(err, errNoRelease) {
+			return manifest, path, err
+		}
+	}
+	return loadRelease(s.cfg.ReleasesDir)
 }
 
 func (s *Server) latestAppVersion(w http.ResponseWriter, r *http.Request) {
@@ -61,7 +72,7 @@ func (s *Server) latestAppVersion(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusUnauthorized, "unauthorized", "неверный X-Auth-Token")
 		return
 	}
-	manifest, _, err := s.loadRelease()
+	manifest, _, err := s.appRelease(r, false)
 	if errors.Is(err, errNoRelease) {
 		writeJSONError(w, http.StatusNotFound, "no_release", "обновлений пока не публиковали")
 		return
@@ -101,7 +112,7 @@ func (s *Server) publicDownloadApp(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) serveAppFile(w http.ResponseWriter, r *http.Request, attachment bool) {
-	manifest, path, err := s.loadRelease()
+	manifest, path, err := s.appRelease(r, attachment)
 	if errors.Is(err, errNoRelease) {
 		writeJSONError(w, http.StatusNotFound, "no_release", "обновлений пока не публиковали")
 		return

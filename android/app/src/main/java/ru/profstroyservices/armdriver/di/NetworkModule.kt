@@ -36,8 +36,10 @@ object NetworkModule {
         }
         val request = chain.request().newBuilder()
             .addHeader("X-Auth-Token", BuildConfig.GATEWAY_MOBILE_TOKEN)
-            .build()
-        chain.proceed(request)
+        if (BuildConfig.APPLICATION_ID.endsWith(".test3")) {
+            request.header("X-Client-Application-Id", BuildConfig.APPLICATION_ID)
+        }
+        chain.proceed(request.build())
     }
 
     @Provides

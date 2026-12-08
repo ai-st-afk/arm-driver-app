@@ -9,12 +9,12 @@
 # Не использовать публичный HTTPS-домен как SSH-адрес.
 # Необязательно:
 # ARM_DRIVER_SSH_PASS_FILE=файл-с-паролем (если вход по паролю, нужен sshpass).
-# По умолчанию APK и latest.json кладутся в ~/apps/arm-driver-app/releases.
+# По умолчанию APK и latest.json кладутся в ~/apps/arm-driver-app/releases-isolated.
 # Для боевого шлюза задайте ARM_DRIVER_REMOTE_RELEASES_DIR=apps/arm-driver-app/releases-prod,
 # ARM_DRIVER_GATEWAY_BASE_URL=https://arm-driver.profstroy-services.ru/prod/,
 # ARM_DRIVER_MOBILE_TOKEN_FILE=путь-к-файлу-с-мобильным-токеном и
 # ARM_DRIVER_BUILD_TARGET=prod. Для test3: ARM_DRIVER_BUILD_TARGET=test3,
-# корневой шлюз / и каталог releases. Обе папки смонтированы отдельно.
+# корневой шлюз / и каталог releases-isolated. Каталог releases предназначен для legacy-recovery.
 # ARM_DRIVER_MIN_SUPPORTED_VERSION_CODE=код версии, ниже которой следующий рейс
 # недоступен до установки APK; по умолчанию 0 (обычное обновление).
 #
@@ -31,22 +31,27 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 KEYS="$HOME/.arm-driver"
 SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 BT="$(ls -d "$SDK"/build-tools/*/ | sort -V | tail -1)"
-OUT="$ROOT/android/app/build/publish"
-REMOTE_DIR="${ARM_DRIVER_REMOTE_RELEASES_DIR:-apps/arm-driver-app/releases}"
+REMOTE_DIR="${ARM_DRIVER_REMOTE_RELEASES_DIR:-apps/arm-driver-app/releases-isolated}"
 case "$REMOTE_DIR" in
-  apps/arm-driver-app/releases) DEFAULT_TARGET=test3 ;;
+  apps/arm-driver-app/releases-isolated) DEFAULT_TARGET=test3 ;;
+  apps/arm-driver-app/releases) DEFAULT_TARGET=legacy-recovery ;;
   apps/arm-driver-app/releases-prod) DEFAULT_TARGET=prod ;;
   *) DEFAULT_TARGET=unknown ;;
 esac
 BUILD_TARGET="${ARM_DRIVER_BUILD_TARGET:-$DEFAULT_TARGET}"
+case "$BUILD_TARGET" in
+  prod|test3|legacy-recovery) ;;
+  *) echo "неизвестный контур сборки" >&2; exit 1 ;;
+esac
+OUT="$ROOT/android/app/build/publish/$BUILD_TARGET"
 
 if [ "$UPLOAD" = 1 ]; then
   case "$REMOTE_DIR:$BUILD_TARGET" in
-    apps/arm-driver-app/releases:test3|apps/arm-driver-app/releases-prod:prod) ;;
+    apps/arm-driver-app/releases-isolated:test3|apps/arm-driver-app/releases:legacy-recovery|apps/arm-driver-app/releases-prod:prod) ;;
     *) echo "несоответствие сборки $BUILD_TARGET и каталога $REMOTE_DIR" >&2; exit 1 ;;
   esac
 fi
-if [ "$BUILD_TARGET" = test3 ] && [ "${ARM_DRIVER_GATEWAY_BASE_URL:-https://arm-driver.profstroy-services.ru/}" != "https://arm-driver.profstroy-services.ru/" ]; then
+if [ "$BUILD_TARGET" != prod ] && [ "${ARM_DRIVER_GATEWAY_BASE_URL:-https://arm-driver.profstroy-services.ru/}" != "https://arm-driver.profstroy-services.ru/" ]; then
   echo "тестовая сборка должна использовать тестовый шлюз /" >&2
   exit 1
 fi
@@ -55,6 +60,20 @@ if [ "$BUILD_TARGET" = prod ] && [ "${ARM_DRIVER_GATEWAY_BASE_URL:-}" != "https:
   exit 1
 fi
 export ARM_DRIVER_BUILD_TARGET="$BUILD_TARGET"
+if [ "$BUILD_TARGET" = test3 ] && [ "$UPLOAD" = 1 ]; then
+  python3 - "$ROOT/android/app/google-services.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+config = Path(sys.argv[1])
+if not config.is_file() or not any(
+    app["client_info"]["android_client_info"]["package_name"] == "ru.profstroyservices.armdriver.test3"
+    for app in json.loads(config.read_text())["client"]
+):
+    raise SystemExit("Для отдельного тестового приложения нужен клиент ru.profstroyservices.armdriver.test3 в Firebase.")
+PY
+fi
 
 if [ -n "${ARM_DRIVER_MOBILE_TOKEN_FILE:-}" ]; then
   [ -f "$ARM_DRIVER_MOBILE_TOKEN_FILE" ] || { echo "нет файла мобильного токена" >&2; exit 1; }
@@ -66,10 +85,14 @@ for f in release.jks release.pass debug.keystore signing.lineage; do
 done
 
 GRADLE="${GRADLE:-$(command -v gradle || ls "$HOME"/.gradle/wrapper/dists/gradle-8.9-bin/*/gradle-8.9/bin/gradle | head -1)}"
-(cd "$ROOT/android" && "$GRADLE" :app:assembleRelease -q)
+ARM_DRIVER_ISOLATED_BUILD_DIR="$(mktemp -d "${TMPDIR:-/tmp}/arm-driver-release-$BUILD_TARGET.XXXXXX")"
+export ARM_DRIVER_ISOLATED_BUILD_DIR
+trap 'rm -rf "$ARM_DRIVER_ISOLATED_BUILD_DIR"' EXIT
+(cd "$ROOT/android" && "$GRADLE" :app:assembleRelease --no-build-cache \
+  -Pkotlin.incremental=false -Pkotlin.compiler.execution.strategy=in-process -q)
 
 rm -rf "$OUT" && mkdir -p "$OUT"
-"$BT"zipalign -p -f 4 "$ROOT/android/app/build/outputs/apk/release/app-release-unsigned.apk" "$OUT/aligned.apk"
+"$BT"zipalign -p -f 4 "$ARM_DRIVER_ISOLATED_BUILD_DIR/outputs/apk/release/app-release-unsigned.apk" "$OUT/aligned.apk"
 
 # Первой подписью — прежний ключ, второй — новый с цепочкой доверия между
 # ними: телефоны, где стоит версия на прежнем ключе, принимают обновление.
@@ -84,6 +107,8 @@ BADGING="$("$BT"aapt2 dump badging "$OUT/signed.apk")"
 BADGING="${BADGING%%$'\n'*}"
 VERSION_CODE="$(sed -E "s/.*versionCode='([0-9]+)'.*/\1/" <<<"$BADGING")"
 VERSION_NAME="$(sed -E "s/.*versionName='([^']+)'.*/\1/" <<<"$BADGING")"
+PACKAGE_ID="$(sed -E "s/^package: name='([^']+)'.*/\1/" <<<"$BADGING")"
+python3 "$ROOT/tools/python/verify_apk_channel.py" "$OUT/signed.apk" "$BUILD_TARGET" "$VERSION_NAME" "$PACKAGE_ID"
 APK="arm-driver-$VERSION_NAME.apk"
 mv "$OUT/signed.apk" "$OUT/$APK"
 rm -f "$OUT/aligned.apk" "$OUT/signed.apk.idsig"
