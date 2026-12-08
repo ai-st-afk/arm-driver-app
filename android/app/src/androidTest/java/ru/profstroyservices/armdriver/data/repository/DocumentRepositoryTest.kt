@@ -18,6 +18,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.profstroyservices.armdriver.data.db.AppDatabase
+import ru.profstroyservices.armdriver.data.db.PendingPhotoEntity
 import ru.profstroyservices.armdriver.data.network.AssignmentDto
 import ru.profstroyservices.armdriver.data.network.AppReleaseDto
 import ru.profstroyservices.armdriver.data.network.AssignmentsListResponse
@@ -28,6 +29,8 @@ import ru.profstroyservices.armdriver.data.network.DriverDto
 import ru.profstroyservices.armdriver.data.network.EventsRequest
 import ru.profstroyservices.armdriver.data.network.EventsResponse
 import ru.profstroyservices.armdriver.data.network.GatewayApi
+import ru.profstroyservices.armdriver.data.network.SupportAssignmentsDto
+import ru.profstroyservices.armdriver.data.network.SupportSnapshotDto
 import java.io.File
 import java.io.IOException
 
@@ -91,6 +94,24 @@ class DocumentRepositoryTest {
         assertEquals("truck_rear", api.lastKind)
         assertFalse(photo.exists())
         assertTrue(db.pendingPhotoDao().getAllFilePaths().isEmpty())
+    }
+
+    @Test
+    fun queuedFreePhotoFromPreviousVersionStillUploads() = runBlocking {
+        val photo = capturedPhoto()
+        val dao = db.pendingPhotoDao()
+        dao.insert(PendingPhotoEntity(
+            id = "legacy-photo", tripId = "", driverId = "d", assignmentId = "a",
+            filePath = photo.absolutePath, kind = PhotoKind.FREE.code
+        ))
+
+        repository.uploadPending()
+
+        assertEquals(1, api.uploads)
+        assertEquals("free", api.lastKind)
+        assertEquals(listOf(null), api.tripIds)
+        assertFalse(photo.exists())
+        assertTrue(dao.getPending().isEmpty())
     }
 
     @Test
@@ -184,6 +205,8 @@ class DocumentRepositoryTest {
         }
 
         override suspend fun getAssignments(driverId: String): AssignmentsListResponse = error("not used")
+        override suspend fun findSupportAssignments(authorization: String, query: String): SupportAssignmentsDto = error("not used")
+        override suspend fun getSupportAssignment(authorization: String, assignmentId: String): SupportSnapshotDto = error("not used")
         override suspend fun getAssignment(id: String, driverId: String): AssignmentDto = error("not used")
         override suspend fun registerDevice(request: DeviceRequest): DeviceResponse = error("not used")
         override suspend fun sendEvents(request: EventsRequest): EventsResponse = error("not used")

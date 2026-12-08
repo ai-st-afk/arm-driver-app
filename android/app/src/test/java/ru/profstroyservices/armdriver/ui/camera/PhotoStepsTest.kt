@@ -28,14 +28,18 @@ class PhotoStepsTest {
     }
 
     @Test
-    fun `vehicle photos require four sides and free photo one`() {
+    fun `vehicle photos require four sides`() {
         for (kind in listOf(PhotoKind.VEHICLE_KEYS, PhotoKind.VEHICLE_MEDIC)) {
             val steps = checkNotNull(photoStepsFor(kind.code))
             assertEquals(4, steps.size)
             assertEquals(listOf("Машина спереди", "Машина сзади", "Машина слева", "Машина справа"), steps.map { it.prompt })
             assertEquals(listOf(kind, kind, kind, kind), steps.map { it.kind })
         }
-        assertEquals(listOf(PhotoKind.FREE), photoStepsFor(PhotoKind.FREE.code)?.map { it.kind })
+    }
+
+    @Test
+    fun `legacy free photos cannot start a new capture`() {
+        assertNull(photoStepsFor(PhotoKind.FREE.code))
     }
 
     @Test

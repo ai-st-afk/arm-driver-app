@@ -20,7 +20,6 @@ fun photoStepsFor(eventType: String): List<PhotoStep>? = when (eventType) {
     EventTypes.SRYV -> listOf(Cargo)
     PhotoKind.VEHICLE_KEYS.code -> VehicleSides.map { PhotoStep(PhotoKind.VEHICLE_KEYS, "Машина $it", "После выдачи ключей. В кадре должна быть вся сторона машины") }
     PhotoKind.VEHICLE_MEDIC.code -> VehicleSides.map { PhotoStep(PhotoKind.VEHICLE_MEDIC, "Машина $it", "Перед осмотром у медика. В кадре должна быть вся сторона машины") }
-    PhotoKind.FREE.code -> listOf(PhotoStep(PhotoKind.FREE, "Отправить фото диспетчеру", "Сфотографируйте нужную деталь"))
     else -> null
 }
 

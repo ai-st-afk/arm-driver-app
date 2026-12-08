@@ -422,13 +422,13 @@ private fun RoadmapList(
         if (state.assignment.keysIssued && !state.assignment.shiftClosed && !keysPhotoDone &&
             state.phase != AssignmentPhase.REPLACED && !state.cancelledByDispatcher) {
             item(key = "vehicle_keys_photo") {
-                AssignmentPhotoControls(PhotoKind.VEHICLE_KEYS, showFree = false, viewModel = photoViewModel)
+                AssignmentPhotoControls(PhotoKind.VEHICLE_KEYS, viewModel = photoViewModel)
             }
         }
         if (state.allTripsResolved && keysPhotoDone && !state.assignment.shiftClosed &&
             state.phase == AssignmentPhase.IN_SHIFT) {
             item(key = "vehicle_medic_photo") {
-                AssignmentPhotoControls(PhotoKind.VEHICLE_MEDIC, showFree = false, viewModel = photoViewModel)
+                AssignmentPhotoControls(PhotoKind.VEHICLE_MEDIC, viewModel = photoViewModel)
             }
         }
         items(state.trips, key = { it.trip.id }) { progress ->
@@ -450,10 +450,7 @@ private fun RoadmapList(
         }
         if (!state.assignment.shiftClosed && state.phase != AssignmentPhase.REPLACED) {
             item(key = "dispatcher") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CallDispatcherButton(text = "Проблема с рейсом — позвонить диспетчеру")
-                    AssignmentPhotoControls(requiredKind = null, viewModel = photoViewModel)
-                }
+                CallDispatcherButton(text = "Проблема с рейсом — позвонить диспетчеру")
             }
         }
     }

@@ -314,7 +314,7 @@ private fun AssignmentContent(
                 )
             }
             if (assignment.keysIssued) {
-                AssignmentPhotoControls(PhotoKind.VEHICLE_KEYS, showFree = false, viewModel = photoViewModel)
+                AssignmentPhotoControls(PhotoKind.VEHICLE_KEYS, viewModel = photoViewModel)
             }
             Button(
                 onClick = onStartShift,
@@ -359,7 +359,7 @@ private fun AssignmentContent(
 
         AssignmentPhase.IN_SHIFT -> {
             if (assignment.keysIssued && !keysPhotoDone && !state.cancelledByDispatcher) {
-                AssignmentPhotoControls(PhotoKind.VEHICLE_KEYS, showFree = false, viewModel = photoViewModel)
+                AssignmentPhotoControls(PhotoKind.VEHICLE_KEYS, viewModel = photoViewModel)
             }
             if (content.continuesSameDriverShift && assignment.shiftStarted && !assignment.keysIssued) {
                 Notice("Разнарядка продолжает начатую смену. Дождитесь выдачи ключей от новой машины механиком.")
@@ -399,7 +399,7 @@ private fun AssignmentContent(
                 fontWeight = FontWeight.SemiBold
             )
             if (state.allTripsResolved && !assignment.shiftClosed && keysPhotoDone) {
-                AssignmentPhotoControls(PhotoKind.VEHICLE_MEDIC, showFree = false, viewModel = photoViewModel)
+                AssignmentPhotoControls(PhotoKind.VEHICLE_MEDIC, viewModel = photoViewModel)
             }
         }
 
@@ -415,7 +415,6 @@ private fun AssignmentContent(
     }
     if (state.phase != AssignmentPhase.REPLACED && !assignment.shiftClosed) {
         CallDispatcherButton()
-        AssignmentPhotoControls(requiredKind = null, viewModel = photoViewModel)
     }
 }
 

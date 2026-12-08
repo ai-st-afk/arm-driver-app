@@ -4,7 +4,6 @@ import ru.profstroyservices.armdriver.data.diagnostics.DiagnosticJournal
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.net.Uri
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -47,18 +46,6 @@ class DocumentRepository @Inject constructor(
 
     fun createCaptureFile(): File = File(photosDir, "${UUID.randomUUID()}.jpg")
 
-    suspend fun copyFromGallery(uri: Uri): File = withContext(Dispatchers.IO) {
-        val target = createCaptureFile()
-        try {
-            val source = context.contentResolver.openInputStream(uri) ?: error("Не удалось открыть фото из галереи")
-            source.use { input -> target.outputStream().use(input::copyTo) }
-            target
-        } catch (error: Exception) {
-            target.delete()
-            throw error
-        }
-    }
-
     suspend fun enqueue(
         file: File,
         driverId: String,
@@ -76,10 +63,8 @@ class DocumentRepository @Inject constructor(
         assignmentId: String,
         kind: PhotoKind
     ) {
-        require(kind in requiredVehiclePhotoKinds || kind == PhotoKind.FREE)
-        if (kind in requiredVehiclePhotoKinds) {
-            require(photos.size == vehiclePhotoSides.size && photos.map { it.second }.toSet() == vehiclePhotoSides.toSet())
-        }
+        require(kind in requiredVehiclePhotoKinds)
+        require(photos.size == vehiclePhotoSides.size && photos.map { it.second }.toSet() == vehiclePhotoSides.toSet())
         enqueueBatch(photos, driverId, assignmentId, "", null, kind)
     }
 
