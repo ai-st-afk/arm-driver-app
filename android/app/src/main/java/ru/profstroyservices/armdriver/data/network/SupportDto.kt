@@ -7,6 +7,35 @@ import kotlinx.serialization.Serializable
 data class SupportAssignmentsDto(val assignments: List<SupportAssignmentDto>)
 
 @Serializable
+data class InstallationReport(
+    @SerialName("device_id") val deviceId: String,
+    @SerialName("driver_id") val driverId: String?,
+    @SerialName("package_name") val packageName: String,
+    val version: String,
+    @SerialName("version_code") val versionCode: Int,
+    val manufacturer: String,
+    val model: String,
+    @SerialName("android_api") val androidApi: Int
+)
+
+@Serializable
+data class SupportInstallationsDto(val channel: String, val installations: List<SupportInstallationDto>)
+
+@Serializable
+data class SupportInstallationDto(
+    @SerialName("device_id") val deviceId: String,
+    @SerialName("driver_id") val driverId: String? = null,
+    @SerialName("driver_name") val driverName: String? = null,
+    val version: String? = null,
+    @SerialName("version_code") val versionCode: Int? = null,
+    @SerialName("version_seen") val versionSeen: String? = null,
+    val manufacturer: String? = null,
+    val model: String? = null,
+    @SerialName("android_api") val androidApi: Int? = null,
+    @SerialName("last_seen") val lastSeen: String
+)
+
+@Serializable
 data class SupportAssignmentDto(
     val id: String,
     val number: String,

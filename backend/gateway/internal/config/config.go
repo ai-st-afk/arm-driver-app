@@ -25,6 +25,7 @@ type Config struct {
 	// Выкладывается скриптом tools/release-apk.sh, шлюз только читает.
 	ReleasesDir             string
 	IsolatedTestReleasesDir string
+	LegacyProductionAPK     string
 
 	// Сроки хранения фото документов (technical delivery-cache, не источник
 	// истины) — см. DEVLOG: 90 дней, пока фото не подтверждено доставленным
@@ -73,6 +74,7 @@ func FromEnv() Config {
 		TraineePreview:          os.Getenv("ENABLE_TRAINEE_PREVIEW") == "true",
 		ReleasesDir:             env("RELEASES_DIR", "./releases"),
 		IsolatedTestReleasesDir: os.Getenv("ISOLATED_TEST_RELEASES_DIR"),
+		LegacyProductionAPK:     os.Getenv("LEGACY_PROD_APK_SHA256"),
 
 		DocumentPendingRetentionDays:   envInt("DOCUMENT_PENDING_RETENTION_DAYS", 90),
 		DocumentDeliveredRetentionDays: envInt("DOCUMENT_DELIVERED_RETENTION_DAYS", 7),

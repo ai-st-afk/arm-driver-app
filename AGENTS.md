@@ -148,7 +148,7 @@ Backend-разработчик (Go, интеграции, PostgreSQL). Android/K
 
 ## APK и самообновление телефонов
 
-С 0.9.0 телефоны обновляются сами со шлюза (`AppUpdater`, docs/backend-api.md →
+С 0.9.0 рабочие телефоны обновляются сами со шлюза (`AppUpdater`, docs/backend-api.md →
 `/api/mobile/app/*`): скачивают новую версию при открытии приложения и ставят её
 без вопросов, когда водитель свернул приложение (не посреди съёмки этапа).
 
@@ -159,11 +159,11 @@ Backend-разработчик (Go, интеграции, PostgreSQL). Android/K
   Из офиса (сеть `192.168.26.0/24`) для боевого контура:
   `ARM_DRIVER_GATEWAY_BASE_URL=https://arm-driver.profstroy-services.ru/prod/ ARM_DRIVER_MOBILE_TOKEN_FILE="$HOME/.arm-driver/prod-mobile-token" ARM_DRIVER_REMOTE_RELEASES_DIR=apps/arm-driver-app/releases-prod ARM_DRIVER_APK_LABEL=prod ARM_DRIVER_SERVER=admin-ai@192.168.26.163 ARM_DRIVER_SSH_KEY_FILE="$HOME/.ssh/id_ed25519_arm_driver" tools/release-apk.sh`.
   По умолчанию скрипт собирает отдельный test3-пакет
-  `ru.profstroyservices.armdriver.test3` в `releases-isolated`. Для его
-  выпуска нужен зарегистрированный клиент с этим именем в Firebase.
-  `releases` используется только для согласованного переходного обновления
-  старого общего пакета. Скрипт проверяет Android-пакет, версию и адрес
-  шлюза в самом APK до загрузки файла.
+  `ru.profstroyservices.armdriver.test3` в `releases-isolated`. Test3
+  устанавливается вручную по QR. Для выпуска нужен Firebase-клиент
+  с этим именем и отдельные `test3.jks` и `test3.pass` (псевдоним
+  `armdriver-test3`). Скрипт сверяет Android-пакет, версию и адрес шлюза
+  в самом APK до загрузки.
   Сначала проверить вход:
   `ssh -o IdentitiesOnly=yes -i "$HOME/.ssh/id_ed25519_arm_driver" admin-ai@192.168.26.163 hostname`
   (ответ должен быть `srv-ai`). Из дома через рабочий L2TP VPN при включённом

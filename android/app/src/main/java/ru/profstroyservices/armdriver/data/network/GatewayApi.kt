@@ -2,7 +2,6 @@ package ru.profstroyservices.armdriver.data.network
 
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
-import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
@@ -16,6 +15,12 @@ import ru.profstroyservices.armdriver.data.diagnostics.DiagnosticAck
 import ru.profstroyservices.armdriver.data.diagnostics.DiagnosticBatch
 
 interface GatewayApi {
+
+    @POST("api/mobile/installation")
+    suspend fun reportInstallation(@Body report: InstallationReport)
+
+    @GET("api/support/installations")
+    suspend fun getSupportInstallations(@Header("Authorization") authorization: String): SupportInstallationsDto
 
     @POST("api/mobile/diagnostics")
     suspend fun uploadDiagnostics(@Body batch: DiagnosticBatch): DiagnosticAck
@@ -70,6 +75,4 @@ interface GatewayApi {
     @GET("api/mobile/app/latest")
     suspend fun latestApp(): AppReleaseDto
 
-    @GET("api/mobile/app/recovery")
-    suspend fun recoveryApp(@Query("device_id") deviceId: String): Response<AppReleaseDto>
 }

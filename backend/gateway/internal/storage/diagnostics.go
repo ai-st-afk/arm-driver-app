@@ -18,8 +18,12 @@ const diagnosticRetention = 14 * 24 * time.Hour
 var ErrDiagnosticQuota = errors.New("diagnostic journal daily quota reached")
 
 func (s *Store) VisitDiagnosticBatches(ctx context.Context, now time.Time, visit func([]byte) error) error {
+	return s.VisitDiagnosticBatchesSince(ctx, now.Add(-diagnosticRetention), visit)
+}
+
+func (s *Store) VisitDiagnosticBatchesSince(ctx context.Context, since time.Time, visit func([]byte) error) error {
 	root := filepath.Join(s.dir, "diagnostics")
-	cutoff := now.UTC().Add(-diagnosticRetention).Format(time.DateOnly)
+	cutoff := since.UTC().Format(time.DateOnly)
 	days, err := os.ReadDir(root)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil

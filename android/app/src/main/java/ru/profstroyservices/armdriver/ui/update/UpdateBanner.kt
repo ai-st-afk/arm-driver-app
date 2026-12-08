@@ -36,6 +36,7 @@ import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.StateFlow
 import ru.profstroyservices.armdriver.data.update.AppUpdater
+import ru.profstroyservices.armdriver.BuildConfig
 import ru.profstroyservices.armdriver.data.update.UpdateState
 import javax.inject.Inject
 
@@ -62,6 +63,7 @@ fun installPermissionIntent(packageName: String) =
 // Скачивание и «уже последняя версия» — в настройках, не на каждом экране.
 @Composable
 fun UpdateBanner(viewModel: UpdateViewModel = hiltViewModel()) {
+    if (BuildConfig.IS_TEST_BUILD) return
     val state by viewModel.state.collectAsState()
     val installAllowed by viewModel.installAllowed.collectAsState()
     val mandatory by viewModel.mandatoryReady.collectAsState()

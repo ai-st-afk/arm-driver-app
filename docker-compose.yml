@@ -13,7 +13,6 @@ services:
     environment:
       HTTP_PORT: "8080"
       DATA_DIR: "/app/data"
-      RELEASES_DIR: "/app/releases"
       ISOLATED_TEST_RELEASES_DIR: "/app/releases-isolated"
       ENABLE_TRAINEE_PREVIEW: "true"
     networks:
@@ -31,7 +30,6 @@ services:
       # APK для самообновления приложения. Папка на хосте, а не в volume:
       # tools/release-apk.sh кладёт туда файл rsync'ом, шлюз только читает,
       # и новая версия раздаётся без перезапуска контейнера.
-      - ./releases:/app/releases:ro
       - ./releases-isolated:/app/releases-isolated:ro
 
   gateway-prod:
@@ -48,6 +46,8 @@ services:
       HTTP_PORT: "8080"
       DATA_DIR: "/app/data"
       RELEASES_DIR: "/app/releases"
+      # Проверенный 0.9.30 выпущен до появления маркера внутри APK.
+      LEGACY_PROD_APK_SHA256: "7a786da45947098055dd7933ba6c6095509ee4ac95aea1aacf8ac253a8ec3008"
       ENABLE_TRAINEE_PREVIEW: "true"
     networks:
       - edge

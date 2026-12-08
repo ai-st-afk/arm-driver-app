@@ -33,6 +33,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import ru.profstroyservices.armdriver.data.network.SupportActionDto
+import ru.profstroyservices.armdriver.data.network.SupportInstallationsDto
 import ru.profstroyservices.armdriver.data.network.SupportSnapshotDto
 import ru.profstroyservices.armdriver.data.repository.DRIVER_TIME_ZONE
 import java.time.OffsetDateTime
@@ -44,7 +45,11 @@ fun SupportScreen(onClose: () -> Unit, viewModel: SupportViewModel = hiltViewMod
     var password by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     val back = {
-        if (state.snapshot != null) viewModel.closeSnapshot() else onClose()
+        when {
+            state.snapshot != null -> viewModel.closeSnapshot()
+            state.installations != null -> viewModel.closeInstallations()
+            else -> onClose()
+        }
     }
 
     BackHandler(onBack = back)
@@ -67,7 +72,10 @@ fun SupportScreen(onClose: () -> Unit, viewModel: SupportViewModel = hiltViewMod
         ) {
             Text("Служебный просмотр", style = MaterialTheme.typography.headlineSmall)
             val snapshot = state.snapshot
-            if (snapshot != null) {
+            val installations = state.installations
+            if (installations != null) {
+                SupportInstallations(installations, state.busy) { viewModel.openInstallations(password) }
+            } else if (snapshot != null) {
                 SupportDetails(snapshot, state.busy, onRefresh = { viewModel.open(snapshot.assignment) })
             } else {
                 if (!state.authorized) {
@@ -80,6 +88,13 @@ fun SupportScreen(onClose: () -> Unit, viewModel: SupportViewModel = hiltViewMod
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+                OutlinedButton(
+                    onClick = { viewModel.openInstallations(password) },
+                    enabled = !state.busy && (state.authorized || password.isNotEmpty()),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Установки и версии")
                 }
                 OutlinedTextField(
                     value = query,
@@ -109,9 +124,38 @@ fun SupportScreen(onClose: () -> Unit, viewModel: SupportViewModel = hiltViewMod
             }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             TextButton(onClick = back, modifier = Modifier.fillMaxWidth()) {
-                Text(if (snapshot != null) "К результатам поиска" else "Закрыть")
+                Text(when {
+                    installations != null -> "Назад"
+                    snapshot != null -> "К результатам поиска"
+                    else -> "Закрыть"
+                })
             }
         }
+    }
+}
+
+@Composable
+private fun SupportInstallations(result: SupportInstallationsDto, busy: Boolean, onRefresh: () -> Unit) {
+    val channel = if (result.channel == "test3") "Тестовая база · test3" else "Рабочая база"
+    Text("Установки и версии", style = MaterialTheme.typography.titleLarge)
+    Text(channel)
+    OutlinedButton(onClick = onRefresh, enabled = !busy) {
+        Text(if (busy) "Загружаем…" else "Обновить список")
+    }
+    if (result.installations.isEmpty()) Text("Установки ещё не выходили на связь.")
+    result.installations.forEach { row ->
+        HorizontalDivider()
+        val model = listOfNotNull(row.manufacturer, row.model).filter(String::isNotBlank).distinct()
+        Text(
+            (model + "Установка …${row.deviceId.takeLast(8)}").joinToString(" · "),
+            style = MaterialTheme.typography.titleSmall
+        )
+        val account = row.driverName ?: row.driverId?.let { "ID …${it.takeLast(8)}" } ?: "не указан"
+        Text("Последний аккаунт · $account")
+        val version = row.version?.let { "Версия $it" } ?: "Версия неизвестна"
+        Text(listOfNotNull(version, row.androidApi?.let { "Android API $it" }).joinToString(" · "))
+        row.versionSeen?.let { Text("Версия зафиксирована · ${supportTime(it)}", style = MaterialTheme.typography.bodySmall) }
+        Text("Последняя связь · ${supportTime(row.lastSeen)}", style = MaterialTheme.typography.bodySmall)
     }
 }
 

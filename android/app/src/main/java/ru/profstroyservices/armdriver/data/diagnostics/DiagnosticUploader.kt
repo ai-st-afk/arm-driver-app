@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -11,9 +12,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withTimeoutOrNull
+import ru.profstroyservices.armdriver.BuildConfig
 import ru.profstroyservices.armdriver.data.network.GatewayApi
+import ru.profstroyservices.armdriver.data.network.InstallationReport
 import ru.profstroyservices.armdriver.data.settings.DriverSettingsRepository
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -71,6 +76,7 @@ class DiagnosticUploader @Inject constructor(
             val active = network.activeNetwork ?: return
             if (network.getNetworkCapabilities(active)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) != true) return
             val deviceId = settings.getOrCreateDeviceId()
+            reportInstallation(deviceId)
             repeat(10) {
                 val batch = journal.pending()
                 if (batch.isEmpty()) return
@@ -86,6 +92,29 @@ class DiagnosticUploader @Inject constructor(
             Log.w("DiagnosticUploader", "Cannot deliver diagnostics", error)
         } finally {
             sending.unlock()
+        }
+    }
+
+    private suspend fun reportInstallation(deviceId: String) {
+        try {
+            withTimeoutOrNull(5_000) {
+                api.reportInstallation(
+                    InstallationReport(
+                        deviceId = deviceId,
+                        driverId = settings.driverId.first(),
+                        packageName = BuildConfig.APPLICATION_ID,
+                        version = BuildConfig.VERSION_NAME,
+                        versionCode = BuildConfig.VERSION_CODE,
+                        manufacturer = Build.MANUFACTURER.orEmpty().filterNot(Char::isISOControl).take(32),
+                        model = Build.MODEL.orEmpty().filterNot(Char::isISOControl).take(32),
+                        androidApi = Build.VERSION.SDK_INT
+                    )
+                )
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Log.d("DiagnosticUploader", "Installation report unavailable")
         }
     }
 }

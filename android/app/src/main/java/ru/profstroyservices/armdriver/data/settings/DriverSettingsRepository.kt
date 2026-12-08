@@ -5,7 +5,6 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 import javax.inject.Inject
@@ -24,8 +23,6 @@ class DriverSettingsRepository @Inject constructor(
     // ФИО привязанного водителя — чтобы видеть его в настройках сразу после
     // привязки, а не после первой разнарядки.
     val driverName: Flow<String?> = dataStore.data.map { it[DRIVER_NAME_KEY] }
-
-    suspend fun existingDeviceId(): String? = dataStore.data.first()[DEVICE_ID_KEY]
 
     // GUID и ФИО меняются вместе: ФИО прежнего водителя не должно остаться
     // рядом с новым GUID. Тот же водитель без нового ФИО — прежнее остаётся.

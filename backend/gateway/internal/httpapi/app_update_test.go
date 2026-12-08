@@ -1,6 +1,11 @@
 package httpapi
 
 import (
+	"archive/zip"
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,26 +16,53 @@ import (
 	"arm-driver-app/backend/gateway/internal/config"
 )
 
-func newReleaseServer(t *testing.T, manifest string, apk []byte) *Server {
+func releaseFixture(t *testing.T, dir, version, marker, gateway string, minVersion int) (releaseManifest, []byte) {
 	t.Helper()
-	dir := t.TempDir()
-	if manifest != "" {
-		if err := os.WriteFile(filepath.Join(dir, "latest.json"), []byte(manifest), 0o644); err != nil {
+	var contents bytes.Buffer
+	archive := zip.NewWriter(&contents)
+	entries := map[string]string{"classes.dex": gateway + "\x00" + version + "\x00"}
+	if marker != "" {
+		entries[apkChannelAsset] = marker + "\n"
+	}
+	for name, data := range entries {
+		w, err := archive.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(data)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if apk != nil {
-		if err := os.WriteFile(filepath.Join(dir, "arm-driver-0.9.0.apk"), apk, 0o644); err != nil {
-			t.Fatal(err)
-		}
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
 	}
-	return newTestServer(t, config.Config{MobileToken: "mobile-token", ReleasesDir: dir})
+	apk := contents.Bytes()
+	manifest := releaseManifest{
+		VersionCode: 37, VersionName: version, MinSupportedVersionCode: minVersion,
+		File: "arm-driver-" + version + ".apk", SHA256: fmt.Sprintf("%x", sha256.Sum256(apk)), Size: int64(len(apk)),
+	}
+	saveTestManifest(t, dir, manifest)
+	if err := os.WriteFile(filepath.Join(dir, manifest.File), apk, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return manifest, apk
 }
 
-func getApp(api *Server, path string, header http.Header) *httptest.ResponseRecorder {
+func saveTestManifest(t *testing.T, dir string, manifest releaseManifest) {
+	t.Helper()
+	raw, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "latest.json"), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func getApp(api *Server, path string, headers http.Header) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	req.Header.Set("X-Auth-Token", "mobile-token")
-	for key, values := range header {
+	for key, values := range headers {
 		req.Header[key] = values
 	}
 	rec := httptest.NewRecorder()
@@ -38,162 +70,126 @@ func getApp(api *Server, path string, header http.Header) *httptest.ResponseReco
 	return rec
 }
 
-const testManifest = `{"version_code":37,"version_name":"0.9.0","file":"arm-driver-0.9.0.apk","sha256":"abc123","size":10}`
-
-func TestLatestAppVersionReturnsManifest(t *testing.T) {
-	api := newReleaseServer(t, testManifest, []byte("0123456789"))
-
-	rec := getApp(api, "/api/mobile/app/latest", nil)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+func TestProductionAPKEndpoints(t *testing.T) {
+	dir := t.TempDir()
+	api := newTestServer(t, config.Config{MobileToken: "mobile-token", ReleasesDir: dir})
+	if rec := getApp(api, "/api/mobile/app/latest", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("no release: %d %s", rec.Code, rec.Body)
 	}
-	body := rec.Body.String()
-	for _, want := range []string{`"version_code":37`, `"version_name":"0.9.0"`, `"sha256":"abc123"`, `"size":10`} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("%s missing in %s", want, body)
-		}
+	manifest, apk := releaseFixture(t, dir, "0.9.0", productionAppID, prodGatewayURL, 36)
+	latest := getApp(api, "/api/mobile/app/latest", nil)
+	if latest.Code != http.StatusOK {
+		t.Fatalf("latest: %d %s", latest.Code, latest.Body)
 	}
-	// Имя файла на сервере телефону не нужно — он качает через /download.
-	if strings.Contains(body, "arm-driver-0.9.0.apk") {
-		t.Fatalf("file name leaked: %s", body)
+	var info appVersionResponse
+	if err := json.Unmarshal(latest.Body.Bytes(), &info); err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestLatestAppVersionReturnsMandatoryThreshold(t *testing.T) {
-	manifest := `{"version_code":37,"version_name":"0.9.0","min_supported_version_code":36,"file":"arm-driver-0.9.0.apk","sha256":"abc123","size":10}`
-	api := newReleaseServer(t, manifest, []byte("0123456789"))
-	rec := getApp(api, "/api/mobile/app/latest", nil)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"min_supported_version_code":36`) {
-		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	if info.VersionName != manifest.VersionName || info.VersionCode != 37 || info.MinSupportedVersionCode != 36 ||
+		info.SHA256 != manifest.SHA256 || info.Size != manifest.Size || strings.Contains(latest.Body.String(), manifest.File) {
+		t.Fatalf("wrong release: %s", latest.Body)
 	}
-}
-
-func TestLatestAppVersionRejectsInvalidMandatoryThreshold(t *testing.T) {
-	manifest := `{"version_code":37,"version_name":"0.9.0","min_supported_version_code":38,"file":"arm-driver-0.9.0.apk","sha256":"abc123","size":10}`
-	api := newReleaseServer(t, manifest, []byte("0123456789"))
-	rec := getApp(api, "/api/mobile/app/latest", nil)
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-}
-
-func TestLatestAppVersionWithoutReleaseIs404(t *testing.T) {
-	api := newReleaseServer(t, "", nil)
-
-	rec := getApp(api, "/api/mobile/app/latest", nil)
-
-	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), `"no_release"`) {
-		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-}
-
-func TestAppUpdateRequiresMobileToken(t *testing.T) {
-	api := newReleaseServer(t, testManifest, []byte("0123456789"))
-
-	for _, path := range []string{"/api/mobile/app/latest", "/api/mobile/app/download"} {
-		req := httptest.NewRequest(http.MethodGet, path, nil)
-		rec := httptest.NewRecorder()
-		api.Routes().ServeHTTP(rec, req)
-		if rec.Code != http.StatusUnauthorized {
-			t.Fatalf("%s without token: status = %d", path, rec.Code)
-		}
-	}
-}
-
-func TestDownloadAppServesFileAndResumesFromRange(t *testing.T) {
-	api := newReleaseServer(t, testManifest, []byte("0123456789"))
-
-	full := getApp(api, "/api/mobile/app/download", nil)
-	if full.Code != http.StatusOK || full.Body.String() != "0123456789" {
-		t.Fatalf("full download: status = %d, body = %q", full.Code, full.Body.String())
-	}
-	if got := full.Header().Get("Content-Type"); got != "application/vnd.android.package-archive" {
-		t.Fatalf("content type = %q", got)
-	}
-
-	// Докачка после обрыва: телефон просит хвост с 6-го байта.
 	part := getApp(api, "/api/mobile/app/download", http.Header{"Range": {"bytes=6-"}})
-	if part.Code != http.StatusPartialContent || part.Body.String() != "6789" {
-		t.Fatalf("range download: status = %d, body = %q", part.Code, part.Body.String())
+	if part.Code != http.StatusPartialContent || !bytes.Equal(part.Body.Bytes(), apk[6:]) {
+		t.Fatalf("range: %d", part.Code)
 	}
-}
-
-func TestDownloadAppRejectsPathInManifest(t *testing.T) {
-	api := newReleaseServer(t,
-		`{"version_code":37,"version_name":"0.9.0","file":"../config.env","sha256":"abc123","size":10}`,
-		[]byte("0123456789"))
-
-	rec := getApp(api, "/api/mobile/app/download", nil)
-
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	if part.Header().Get("Content-Type") != "application/vnd.android.package-archive" {
+		t.Fatalf("range content type: %s", part.Header().Get("Content-Type"))
 	}
-}
-
-func TestPublicDownloadAlwaysServesCurrentReleaseWithoutToken(t *testing.T) {
-	api := newReleaseServer(t, testManifest, []byte("0123456789"))
-
-	get := func() *httptest.ResponseRecorder {
+	assertPublic := func(expectedFile string, expected []byte) {
+		t.Helper()
 		rec := httptest.NewRecorder()
 		api.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/download", nil))
-		return rec
+		if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), expected) ||
+			rec.Header().Get("Content-Disposition") != "attachment; filename="+expectedFile ||
+			rec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("public download: %d %v", rec.Code, rec.Header())
+		}
 	}
-	first := get()
-	if first.Code != http.StatusOK || first.Body.String() != "0123456789" {
-		t.Fatalf("first download: status = %d, body = %q", first.Code, first.Body.String())
-	}
-	if first.Header().Get("Content-Disposition") != `attachment; filename=arm-driver-0.9.0.apk` {
-		t.Fatalf("filename = %q", first.Header().Get("Content-Disposition"))
-	}
-	if first.Header().Get("Cache-Control") != "no-store" {
-		t.Fatalf("cache-control = %q", first.Header().Get("Cache-Control"))
-	}
+	assertPublic(manifest.File, apk)
+	replacement, replacementAPK := releaseFixture(t, dir, "0.9.1", productionAppID, prodGatewayURL, 0)
+	assertPublic(replacement.File, replacementAPK)
 
-	updated := `{"version_code":38,"version_name":"0.9.1","file":"arm-driver-0.9.1.apk","sha256":"def456","size":3}`
-	if err := os.WriteFile(filepath.Join(api.cfg.ReleasesDir, "arm-driver-0.9.1.apk"), []byte("new"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(api.cfg.ReleasesDir, "latest.json"), []byte(updated), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	second := get()
-	if second.Code != http.StatusOK || second.Body.String() != "new" {
-		t.Fatalf("updated download: status = %d, body = %q", second.Code, second.Body.String())
-	}
-	if second.Header().Get("Content-Disposition") != `attachment; filename=arm-driver-0.9.1.apk` {
-		t.Fatalf("updated filename = %q", second.Header().Get("Content-Disposition"))
-	}
-
-	protected := httptest.NewRecorder()
-	api.Routes().ServeHTTP(protected, httptest.NewRequest(http.MethodGet, "/api/mobile/app/download", nil))
-	if protected.Code != http.StatusUnauthorized {
-		t.Fatalf("authenticated endpoint without token: status = %d", protected.Code)
+	for _, path := range []string{"/api/mobile/app/latest", "/api/mobile/app/download"} {
+		rec := httptest.NewRecorder()
+		api.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("%s without token: %d", path, rec.Code)
+		}
 	}
 }
 
-func TestIsolatedTestAppReceivesOnlyItsOwnRelease(t *testing.T) {
-	api := newReleaseServer(t, testManifest, []byte("legacy"))
-	api.cfg.IsolatedTestReleasesDir = t.TempDir()
-	app := http.Header{"X-Client-Application-Id": {"ru.profstroyservices.armdriver.test3"}}
-	if rec := getApp(api, "/api/mobile/app/latest", app); rec.Code != http.StatusNotFound {
-		t.Fatalf("isolated fell back to legacy: %d %s", rec.Code, rec.Body)
+func TestTest3OnlyServesIsolatedManualAPK(t *testing.T) {
+	prodDir, testDir := t.TempDir(), t.TempDir()
+	releaseFixture(t, prodDir, "0.9.0", productionAppID, prodGatewayURL, 0)
+	api := newTestServer(t, config.Config{MobileToken: "mobile-token", ReleasesDir: prodDir, IsolatedTestReleasesDir: testDir})
+	if rec := getApp(api, "/download", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("test QR fell back to production: %d", rec.Code)
 	}
-	if err := os.WriteFile(filepath.Join(api.cfg.IsolatedTestReleasesDir, "latest.json"),
-		[]byte(strings.ReplaceAll(testManifest, "0.9.0", "0.9.30-test3")), 0644); err != nil {
-		t.Fatal(err)
+	_, apk := releaseFixture(t, testDir, "0.9.0-test3", testAppID, testGatewayURL, 0)
+	for _, app := range []string{"", productionAppID, testAppID} {
+		for _, path := range []string{"/api/mobile/app/latest", "/api/mobile/app/download", "/api/mobile/app/recovery"} {
+			if rec := getApp(api, path, http.Header{"X-Client-Application-Id": {app}}); rec.Code != http.StatusNotFound {
+				t.Fatalf("test3 exposed automatic update %s (%s): %d", path, app, rec.Code)
+			}
+		}
 	}
-	if err := os.WriteFile(filepath.Join(api.cfg.IsolatedTestReleasesDir, "arm-driver-0.9.30-test3.apk"),
-		[]byte("isolated"), 0644); err != nil {
-		t.Fatal(err)
+	if rec := getApp(api, "/download", nil); rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), apk) {
+		t.Fatalf("test QR download: %d", rec.Code)
 	}
-	if rec := getApp(api, "/api/mobile/app/download", app); rec.Body.String() != "isolated" {
-		t.Fatalf("isolated download: %d %s", rec.Code, rec.Body)
+}
+
+func TestAPKReleaseRejectsCrossChannelAndInvalidFiles(t *testing.T) {
+	for _, test := range []struct {
+		name, version, marker, gateway string
+		test3                          bool
+	}{
+		{"test version in prod", "0.9.0-test3", testAppID, testGatewayURL, false},
+		{"prod version with test dex", "0.9.0", productionAppID, testGatewayURL, false},
+		{"prod version with test marker", "0.9.0", testAppID, prodGatewayURL, false},
+		{"legacy shared test package", "0.9.0-test3", "", testGatewayURL, true},
+		{"prod apk in test", "0.9.0", productionAppID, prodGatewayURL, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			releaseFixture(t, dir, test.version, test.marker, test.gateway, 0)
+			cfg := config.Config{MobileToken: "mobile-token", ReleasesDir: dir}
+			if test.test3 {
+				cfg.IsolatedTestReleasesDir = dir
+			}
+			api := newTestServer(t, cfg)
+			if rec := getApp(api, "/download", nil); rec.Code != http.StatusInternalServerError {
+				t.Fatalf("cross-channel download: %d", rec.Code)
+			}
+		})
 	}
-	if rec := getApp(api, "/api/mobile/app/download", nil); rec.Body.String() != "legacy" {
-		t.Fatalf("legacy changed routes: %d %s", rec.Code, rec.Body)
+	dir := t.TempDir()
+	manifest, _ := releaseFixture(t, dir, "0.9.0", productionAppID, prodGatewayURL, 0)
+	api := newTestServer(t, config.Config{MobileToken: "mobile-token", ReleasesDir: dir})
+	if rec := getApp(api, "/api/mobile/app/latest", http.Header{"X-Client-Application-Id": {testAppID}}); rec.Code != http.StatusNotFound {
+		t.Fatalf("test client on prod: %d", rec.Code)
 	}
-	if rec := getApp(api, "/download", nil); rec.Body.String() != "isolated" {
-		t.Fatalf("public test download: %d %s", rec.Code, rec.Body)
+	invalid := []releaseManifest{manifest, manifest, manifest}
+	invalid[0].File = "../config.env"
+	invalid[1].MinSupportedVersionCode = manifest.VersionCode + 1
+	invalid[2].SHA256 = strings.Repeat("a", 64)
+	for _, m := range invalid {
+		saveTestManifest(t, dir, m)
+		if rec := getApp(api, "/api/mobile/app/latest", nil); rec.Code != http.StatusInternalServerError {
+			t.Fatalf("invalid manifest %+v: %d", m, rec.Code)
+		}
+	}
+}
+
+func TestPinnedLegacyProdAPK(t *testing.T) {
+	dir := t.TempDir()
+	manifest, _ := releaseFixture(t, dir, "0.9.30", "", prodGatewayURL, 0)
+	api := newTestServer(t, config.Config{MobileToken: "mobile-token", ReleasesDir: dir, LegacyProductionAPK: manifest.SHA256})
+	if rec := getApp(api, "/api/mobile/app/latest", nil); rec.Code != http.StatusOK {
+		t.Fatalf("pinned prod release: %d %s", rec.Code, rec.Body)
+	}
+	releaseFixture(t, dir, "0.9.31", "", prodGatewayURL, 0)
+	if rec := getApp(api, "/api/mobile/app/latest", nil); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("unverified old-style release: %d", rec.Code)
 	}
 }

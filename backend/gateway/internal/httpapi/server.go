@@ -46,6 +46,8 @@ type Server struct {
 	supportAuthMu           sync.Mutex
 	supportFailedAttempts   int
 	supportAttemptWindowEnd time.Time
+	appReleaseMu            sync.Mutex
+	verifiedAPK             verifiedAPK
 }
 
 func NewServer(cfg config.Config, logger *slog.Logger, client *http.Client, store *storage.Store, pushSender push.Sender) *Server {
@@ -64,11 +66,12 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/mobile/events", s.receiveEvents)
 	mux.HandleFunc("POST /api/mobile/documents", s.uploadDocument)
 	mux.HandleFunc("POST /api/mobile/diagnostics", s.receiveDiagnostics)
+	mux.HandleFunc("POST /api/mobile/installation", s.receiveInstallation)
+	mux.HandleFunc("GET /api/support/installations", s.supportInstallations)
 	mux.HandleFunc("GET /api/support/assignments", s.supportAssignments)
 	mux.HandleFunc("GET /api/support/assignment", s.supportAssignment)
 	mux.HandleFunc("GET /api/mobile/drivers/{id}", s.driverByID)
 	mux.HandleFunc("GET /api/mobile/app/latest", s.latestAppVersion)
-	mux.HandleFunc("GET /api/mobile/app/recovery", s.recoveryAppVersion)
 	mux.HandleFunc("GET /api/mobile/app/download", s.downloadApp)
 	mux.HandleFunc("GET /download", s.publicDownloadApp)
 	mux.HandleFunc("/web", webGone)

@@ -14,12 +14,12 @@
 # ARM_DRIVER_GATEWAY_BASE_URL=https://arm-driver.profstroy-services.ru/prod/,
 # ARM_DRIVER_MOBILE_TOKEN_FILE=путь-к-файлу-с-мобильным-токеном и
 # ARM_DRIVER_BUILD_TARGET=prod. Для test3: ARM_DRIVER_BUILD_TARGET=test3,
-# корневой шлюз / и каталог releases-isolated. Каталог releases предназначен для legacy-recovery.
+# корневой шлюз / и каталог releases-isolated.
 # ARM_DRIVER_MIN_SUPPORTED_VERSION_CODE=код версии, ниже которой следующий рейс
 # недоступен до установки APK; по умолчанию 0 (обычное обновление).
 #
-# Подпись — ключами из ~/.arm-driver (release.jks, release.pass,
-# debug.keystore, signing.lineage). Без этой папки опубликовать обновление,
+# Подпись — ключами из ~/.arm-driver. У test3 отдельные test3.jks и test3.pass.
+# Без этой папки опубликовать обновление,
 # которое встанет поверх уже установленного приложения, невозможно —
 # её резервная копия хранится отдельно от этого Mac.
 set -euo pipefail
@@ -34,20 +34,19 @@ BT="$(ls -d "$SDK"/build-tools/*/ | sort -V | tail -1)"
 REMOTE_DIR="${ARM_DRIVER_REMOTE_RELEASES_DIR:-apps/arm-driver-app/releases-isolated}"
 case "$REMOTE_DIR" in
   apps/arm-driver-app/releases-isolated) DEFAULT_TARGET=test3 ;;
-  apps/arm-driver-app/releases) DEFAULT_TARGET=legacy-recovery ;;
   apps/arm-driver-app/releases-prod) DEFAULT_TARGET=prod ;;
   *) DEFAULT_TARGET=unknown ;;
 esac
 BUILD_TARGET="${ARM_DRIVER_BUILD_TARGET:-$DEFAULT_TARGET}"
 case "$BUILD_TARGET" in
-  prod|test3|legacy-recovery) ;;
+  prod|test3) ;;
   *) echo "неизвестный контур сборки" >&2; exit 1 ;;
 esac
 OUT="$ROOT/android/app/build/publish/$BUILD_TARGET"
 
 if [ "$UPLOAD" = 1 ]; then
   case "$REMOTE_DIR:$BUILD_TARGET" in
-    apps/arm-driver-app/releases-isolated:test3|apps/arm-driver-app/releases:legacy-recovery|apps/arm-driver-app/releases-prod:prod) ;;
+    apps/arm-driver-app/releases-isolated:test3|apps/arm-driver-app/releases-prod:prod) ;;
     *) echo "несоответствие сборки $BUILD_TARGET и каталога $REMOTE_DIR" >&2; exit 1 ;;
   esac
 fi
@@ -80,7 +79,12 @@ if [ -n "${ARM_DRIVER_MOBILE_TOKEN_FILE:-}" ]; then
   export ARM_DRIVER_GATEWAY_MOBILE_TOKEN="$(cat "$ARM_DRIVER_MOBILE_TOKEN_FILE")"
 fi
 
-for f in release.jks release.pass debug.keystore signing.lineage; do
+if [ "$BUILD_TARGET" = prod ]; then
+  REQUIRED_KEYS=(release.jks release.pass debug.keystore signing.lineage)
+else
+  REQUIRED_KEYS=(test3.jks test3.pass signing.lineage)
+fi
+for f in "${REQUIRED_KEYS[@]}"; do
   [ -f "$KEYS/$f" ] || { echo "нет $KEYS/$f — подписать обновление нечем" >&2; exit 1; }
 done
 
@@ -95,13 +99,28 @@ trap 'rm -rf "$ARM_DRIVER_ISOLATED_BUILD_DIR"' EXIT
 rm -rf "$OUT" && mkdir -p "$OUT"
 "$BT"zipalign -p -f 4 "$ARM_DRIVER_ISOLATED_BUILD_DIR/outputs/apk/release/app-release-unsigned.apk" "$OUT/aligned.apk"
 
-# Первой подписью — прежний ключ, второй — новый с цепочкой доверия между
-# ними: телефоны, где стоит версия на прежнем ключе, принимают обновление.
-"$BT"apksigner sign \
-  --ks "$KEYS/debug.keystore" --ks-key-alias androiddebugkey --ks-pass pass:android \
-  --next-signer --ks "$KEYS/release.jks" --ks-key-alias armdriver --ks-pass file:"$KEYS/release.pass" \
-  --lineage "$KEYS/signing.lineage" \
-  --out "$OUT/signed.apk" "$OUT/aligned.apk"
+if [ "$BUILD_TARGET" = prod ]; then
+  # Старый и действующий боевые ключи сохраняют совместимость обновлений.
+  "$BT"apksigner sign \
+    --ks "$KEYS/debug.keystore" --ks-key-alias androiddebugkey --ks-pass pass:android \
+    --next-signer --ks "$KEYS/release.jks" --ks-key-alias armdriver --ks-pass file:"$KEYS/release.pass" \
+    --lineage "$KEYS/signing.lineage" \
+    --out "$OUT/signed.apk" "$OUT/aligned.apk"
+else
+  "$BT"apksigner sign \
+    --ks "$KEYS/test3.jks" --ks-key-alias armdriver-test3 --ks-pass file:"$KEYS/test3.pass" \
+    --out "$OUT/signed.apk" "$OUT/aligned.apk"
+  # Сравниваем сертификаты, а не имена файлов и псевдонимы ключей.
+  signer_digests() {
+    "$BT"apksigner verify --print-certs "$1" | awk '/certificate SHA-256 digest:/ {print $NF}'
+  }
+  PROD_SIGNERS="$("$BT"apksigner lineage --in "$KEYS/signing.lineage" --print-certs | awk '/certificate SHA-256 digest:/ {print $NF}')"
+  TEST_SIGNERS="$(signer_digests "$OUT/signed.apk")"
+  if [ -z "$PROD_SIGNERS" ] || [ -z "$TEST_SIGNERS" ] || grep -Fxf <(printf '%s\n' "$PROD_SIGNERS") <<<"$TEST_SIGNERS"; then
+    echo "ключ подписи test3 должен отличаться от всей боевой цепочки" >&2
+    exit 1
+  fi
+fi
 "$BT"apksigner verify "$OUT/signed.apk"
 
 BADGING="$("$BT"aapt2 dump badging "$OUT/signed.apk")"

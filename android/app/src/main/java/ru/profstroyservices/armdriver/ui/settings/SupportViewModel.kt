@@ -12,6 +12,7 @@ import okhttp3.Credentials
 import retrofit2.HttpException
 import ru.profstroyservices.armdriver.data.network.GatewayApi
 import ru.profstroyservices.armdriver.data.network.SupportAssignmentDto
+import ru.profstroyservices.armdriver.data.network.SupportInstallationsDto
 import ru.profstroyservices.armdriver.data.network.SupportSnapshotDto
 import javax.inject.Inject
 
@@ -20,6 +21,7 @@ data class SupportUiState(
     val busy: Boolean = false,
     val matches: List<SupportAssignmentDto>? = null,
     val snapshot: SupportSnapshotDto? = null,
+    val installations: SupportInstallationsDto? = null,
     val error: String? = null
 )
 
@@ -29,6 +31,22 @@ class SupportViewModel @Inject constructor(private val api: GatewayApi) : ViewMo
     val state = _state.asStateFlow()
     private var authorization: String? = null
     private var request: Job? = null
+
+    fun openInstallations(password: String) {
+        val auth = authorization ?: password.takeIf(String::isNotEmpty)?.let {
+            Credentials.basic("support", it, Charsets.UTF_8)
+        } ?: return
+        sendRequest {
+            val result = api.getSupportInstallations(auth)
+            authorization = auth
+            _state.value.copy(authorized = true, installations = result)
+        }
+    }
+
+    fun closeInstallations() {
+        request?.cancel()
+        _state.value = _state.value.copy(installations = null, busy = false, error = null)
+    }
 
     fun search(query: String, password: String) {
         val auth = authorization ?: password.takeIf(String::isNotEmpty)?.let {
@@ -76,7 +94,7 @@ class SupportViewModel @Inject constructor(private val api: GatewayApi) : ViewMo
                     }
                     404 -> {
                         authorization = null
-                        SupportUiState(error = "Разнарядка недоступна или служебный просмотр отключён")
+                        SupportUiState(error = "Данные недоступны на этом шлюзе")
                     }
                     429 -> _state.value.copy(busy = false, error = "Слишком много попыток входа. Попробуйте позже.")
                     else -> _state.value.copy(busy = false, error = "Шлюз не смог загрузить служебные данные")

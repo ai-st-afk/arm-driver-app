@@ -17,10 +17,15 @@ plugins {
 // подключится сам, без правки этого файла.
 val buildTarget = System.getenv("ARM_DRIVER_BUILD_TARGET")
     ?: if (System.getenv("ARM_DRIVER_GATEWAY_BASE_URL")?.contains("/prod/") == true) "prod" else "test3"
-require(buildTarget in setOf("prod", "test3", "legacy-recovery")) {
+require(buildTarget in setOf("prod", "test3")) {
     "Invalid ARM_DRIVER_BUILD_TARGET"
 }
 val appId = if (buildTarget == "test3") "ru.profstroyservices.armdriver.test3" else "ru.profstroyservices.armdriver"
+val releaseGatewayUrl = if (buildTarget == "prod") {
+    "https://arm-driver.profstroy-services.ru/prod/"
+} else {
+    "https://arm-driver.profstroy-services.ru/"
+}
 val firebaseConfig = file("google-services.json")
 val hasFirebaseClient = firebaseConfig.exists() &&
     Regex("\"package_name\"\\s*:\\s*\"${Regex.escape(appId)}\"").containsMatchIn(firebaseConfig.readText())
@@ -52,21 +57,12 @@ android {
         applicationId = appId
         minSdk = 29
         targetSdk = 35
-        versionCode = when (buildTarget) {
-            "prod" -> 70
-            "legacy-recovery" -> 69
-            else -> 70
-        }
-        versionName = when (buildTarget) {
-            "prod" -> "0.9.30"
-            "legacy-recovery" -> "0.9.29-test3-recovery"
-            else -> "0.9.30-test3"
-        }
+        versionCode = if (buildTarget == "prod") 70 else 71
+        versionName = if (buildTarget == "prod") "0.9.30" else "0.9.31-test3"
         manifestPlaceholders["appLabel"] =
             if (buildTarget == "prod") "АРМ водителя" else "АРМ водителя (ТЕСТ)"
 
         buildConfigField("boolean", "IS_TEST_BUILD", (buildTarget != "prod").toString())
-        buildConfigField("boolean", "LEGACY_RECOVERY_BUILD", (buildTarget == "legacy-recovery").toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -80,7 +76,7 @@ android {
         buildConfigField(
             "String",
             "GATEWAY_BASE_URL",
-            "\"${localProperty("gateway.baseUrl", "https://arm-driver.profstroy-services.ru/")}\""
+            "\"$releaseGatewayUrl\""
         )
         buildConfigField(
             "String",
@@ -97,12 +93,17 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "GATEWAY_BASE_URL", "\"${localProperty("gateway.baseUrl", releaseGatewayUrl)}\"")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
+
+    sourceSets.getByName("main").assets.srcDir("src/releaseChannels/$buildTarget")
 
     buildFeatures {
         compose = true

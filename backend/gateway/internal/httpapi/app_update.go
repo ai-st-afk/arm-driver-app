@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -8,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"time"
 )
 
@@ -33,6 +35,11 @@ type appVersionResponse struct {
 }
 
 var errNoRelease = errors.New("no release published")
+var productionVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+var testVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+-test3$`)
+
+const productionAppID = "ru.profstroyservices.armdriver"
+const testAppID = productionAppID + ".test3"
 
 // Манифест читается на каждый запрос: выкладка новой версии не требует
 // перезапуска шлюза. Имя файла — только из самой папки, без путей.
@@ -49,22 +56,33 @@ func loadRelease(dir string) (releaseManifest, string, error) {
 		return releaseManifest{}, "", err
 	}
 	name := filepath.Base(manifest.File)
-	if manifest.VersionCode <= 0 || name != manifest.File || name == "." || manifest.SHA256 == "" ||
+	digest, digestErr := hex.DecodeString(manifest.SHA256)
+	if manifest.VersionCode <= 0 || name != manifest.File || name == "." || manifest.Size <= 0 ||
+		digestErr != nil || len(digest) != 32 ||
 		manifest.MinSupportedVersionCode < 0 || manifest.MinSupportedVersionCode > manifest.VersionCode {
 		return releaseManifest{}, "", errors.New("latest.json: неверная версия, порог обязательного обновления, sha256 или имя файла")
 	}
 	return manifest, filepath.Join(dir, name), nil
 }
 
-func (s *Server) appRelease(r *http.Request, public bool) (releaseManifest, string, error) {
-	isolated := s.cfg.IsolatedTestReleasesDir
-	if isolated != "" && (public || r.Header.Get("X-Client-Application-Id") == "ru.profstroyservices.armdriver.test3") {
-		manifest, path, err := loadRelease(isolated)
-		if !public || !errors.Is(err, errNoRelease) {
-			return manifest, path, err
-		}
+func (s *Server) appRelease(r *http.Request, public bool) (releaseManifest, *os.File, error) {
+	dir, appID, versionPattern := s.cfg.ReleasesDir, productionAppID, productionVersion
+	if s.cfg.IsolatedTestReleasesDir != "" {
+		dir, appID, versionPattern = s.cfg.IsolatedTestReleasesDir, testAppID, testVersion
 	}
-	return loadRelease(s.cfg.ReleasesDir)
+	client := r.Header.Get("X-Client-Application-Id")
+	if !public && (appID == testAppID || (client != "" && client != appID)) {
+		return releaseManifest{}, nil, errNoRelease
+	}
+	manifest, path, err := loadRelease(dir)
+	if err != nil {
+		return manifest, nil, err
+	}
+	if !versionPattern.MatchString(manifest.VersionName) || manifest.File != "arm-driver-"+manifest.VersionName+".apk" {
+		return manifest, nil, errors.New("версия APK выпущена для другого контура")
+	}
+	file, err := s.openVerifiedAPK(path, appID, manifest)
+	return manifest, file, err
 }
 
 func (s *Server) latestAppVersion(w http.ResponseWriter, r *http.Request) {
@@ -72,7 +90,8 @@ func (s *Server) latestAppVersion(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusUnauthorized, "unauthorized", "неверный X-Auth-Token")
 		return
 	}
-	manifest, _, err := s.appRelease(r, false)
+	w.Header().Set("Cache-Control", "no-store")
+	manifest, file, err := s.appRelease(r, false)
 	if errors.Is(err, errNoRelease) {
 		writeJSONError(w, http.StatusNotFound, "no_release", "обновлений пока не публиковали")
 		return
@@ -82,6 +101,7 @@ func (s *Server) latestAppVersion(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, "internal_error", "не удалось прочитать сведения об обновлении")
 		return
 	}
+	defer file.Close()
 	writeJSON(w, http.StatusOK, appVersionResponse{
 		VersionCode:             manifest.VersionCode,
 		VersionName:             manifest.VersionName,
@@ -112,7 +132,7 @@ func (s *Server) publicDownloadApp(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) serveAppFile(w http.ResponseWriter, r *http.Request, attachment bool) {
-	manifest, path, err := s.appRelease(r, attachment)
+	manifest, file, err := s.appRelease(r, attachment)
 	if errors.Is(err, errNoRelease) {
 		writeJSONError(w, http.StatusNotFound, "no_release", "обновлений пока не публиковали")
 		return
@@ -120,12 +140,6 @@ func (s *Server) serveAppFile(w http.ResponseWriter, r *http.Request, attachment
 	if err != nil {
 		s.logger.ErrorContext(r.Context(), "release manifest read failed", "error", err)
 		writeJSONError(w, http.StatusInternalServerError, "internal_error", "не удалось прочитать сведения об обновлении")
-		return
-	}
-	file, err := os.Open(path)
-	if err != nil {
-		s.logger.ErrorContext(r.Context(), "release file open failed", "error", err, "file", manifest.File)
-		writeJSONError(w, http.StatusInternalServerError, "internal_error", "файл обновления недоступен")
 		return
 	}
 	defer file.Close()
