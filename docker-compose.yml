@@ -1,6 +1,6 @@
 services:
   gateway:
-    image: arm-driver-app-gateway-test3:legacy-recovery-v69
+    image: arm-driver-app-gateway-test3:manual-v71
     logging:
       driver: json-file
       options:
