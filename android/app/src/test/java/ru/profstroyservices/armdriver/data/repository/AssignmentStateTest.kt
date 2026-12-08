@@ -11,6 +11,7 @@ import ru.profstroyservices.armdriver.data.network.AssignmentLinkDto
 import ru.profstroyservices.armdriver.data.network.PersonDto
 import ru.profstroyservices.armdriver.data.network.PointDto
 import ru.profstroyservices.armdriver.data.network.TripDto
+import ru.profstroyservices.armdriver.data.network.TripStagesDto
 import ru.profstroyservices.armdriver.data.network.VehicleDto
 import java.time.LocalDate
 
@@ -290,17 +291,34 @@ class AssignmentStateTest {
     }
 
     @Test
+    fun offlineUnloadHidesCargoEvenWhenCachedAssignmentStillSaysItIsLoaded() {
+        val cached = assignment("A", version = 5, trips = listOf(trip("A-t1", 1).copy(
+            cargoInVehicle = true,
+            nextStage = EventTypes.RAZGRUZILSYA
+        )))
+        val before = assignmentState(cached, emptyList()).trips.single()
+        assertTrue(before.cargoInVehicle)
+
+        val unload = event("A", EventTypes.RAZGRUZILSYA, "A-t1", version = 5)
+        val after = assignmentState(cached, listOf(unload)).trips.single()
+        assertTrue(after.isCompleted)
+        assertFalse(after.cargoInVehicle)
+    }
+
+    @Test
     fun dispatcherCompletedTripIsResolvedWithoutLocalUnloadEvent() {
         val state = assignmentState(
             assignment("A", trips = listOf(trip("A-t1", 1).copy(
                 status = STATUS_ASSIGNED,
                 nextStage = "",
-                stages = ru.profstroyservices.armdriver.data.network.TripStagesDto(unloaded = "2026-11-11T12:00:00+03:00")
+                stages = TripStagesDto(unloaded = "2026-11-11T12:00:00+03:00"),
+                cargoInVehicle = true
             ))),
             listOf(event("A", EventTypes.OZNAKOMLENIE), event("A", EventTypes.NACHALO_SMENY))
         )
         assertTrue(state.trips.single().isCompleted)
         assertTrue(state.trips.single().isResolved)
+        assertFalse(state.trips.single().cargoInVehicle)
         assertNull(state.trips.single().nextAction)
     }
 
