@@ -158,8 +158,12 @@ Backend-разработчик (Go, интеграции, PostgreSQL). Android/K
   `arm-driver.profstroy-services.ru` обслуживает HTTPS, не SSH для выкладки.
   Из офиса (сеть `192.168.26.0/24`) для боевого контура:
   `ARM_DRIVER_GATEWAY_BASE_URL=https://arm-driver.profstroy-services.ru/prod/ ARM_DRIVER_MOBILE_TOKEN_FILE="$HOME/.arm-driver/prod-mobile-token" ARM_DRIVER_REMOTE_RELEASES_DIR=apps/arm-driver-app/releases-prod ARM_DRIVER_APK_LABEL=prod ARM_DRIVER_SERVER=admin-ai@192.168.26.163 ARM_DRIVER_SSH_KEY_FILE="$HOME/.ssh/id_ed25519_arm_driver" tools/release-apk.sh`.
-  Без этих дополнительных переменных скрипт публикует APK в test3; боевой APK
-  туда не выкладывать, иначе все тестовые телефоны перейдут на рабочую базу.
+  По умолчанию скрипт собирает отдельный test3-пакет
+  `ru.profstroyservices.armdriver.test3` в `releases-isolated`. Для его
+  выпуска нужен зарегистрированный клиент с этим именем в Firebase.
+  `releases` используется только для согласованного переходного обновления
+  старого общего пакета. Скрипт проверяет Android-пакет, версию и адрес
+  шлюза в самом APK до загрузки файла.
   Сначала проверить вход:
   `ssh -o IdentitiesOnly=yes -i "$HOME/.ssh/id_ed25519_arm_driver" admin-ai@192.168.26.163 hostname`
   (ответ должен быть `srv-ai`). Из дома через рабочий L2TP VPN при включённом

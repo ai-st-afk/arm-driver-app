@@ -88,7 +88,8 @@ GRADLE="${GRADLE:-$(command -v gradle || ls "$HOME"/.gradle/wrapper/dists/gradle
 ARM_DRIVER_ISOLATED_BUILD_DIR="$(mktemp -d "${TMPDIR:-/tmp}/arm-driver-release-$BUILD_TARGET.XXXXXX")"
 export ARM_DRIVER_ISOLATED_BUILD_DIR
 trap 'rm -rf "$ARM_DRIVER_ISOLATED_BUILD_DIR"' EXIT
-(cd "$ROOT/android" && "$GRADLE" :app:assembleRelease --no-build-cache \
+(cd "$ROOT/android" && "$GRADLE" :app:assembleRelease --no-build-cache --no-configuration-cache \
+  --project-cache-dir "$ARM_DRIVER_ISOLATED_BUILD_DIR/project-cache" \
   -Pkotlin.incremental=false -Pkotlin.compiler.execution.strategy=in-process -q)
 
 rm -rf "$OUT" && mkdir -p "$OUT"
