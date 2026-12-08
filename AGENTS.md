@@ -148,7 +148,7 @@ Backend-разработчик (Go, интеграции, PostgreSQL). Android/K
 
 ## APK и самообновление телефонов
 
-С 0.9.0 рабочие телефоны обновляются сами со шлюза (`AppUpdater`, docs/backend-api.md →
+Рабочие телефоны и отдельный test3-пакет обновляются сами со своих шлюзов (`AppUpdater`, docs/backend-api.md →
 `/api/mobile/app/*`): скачивают новую версию при открытии приложения и ставят её
 без вопросов, когда водитель свернул приложение (не посреди съёмки этапа).
 
@@ -160,7 +160,7 @@ Backend-разработчик (Go, интеграции, PostgreSQL). Android/K
   `ARM_DRIVER_GATEWAY_BASE_URL=https://arm-driver.profstroy-services.ru/prod/ ARM_DRIVER_MOBILE_TOKEN_FILE="$HOME/.arm-driver/prod-mobile-token" ARM_DRIVER_REMOTE_RELEASES_DIR=apps/arm-driver-app/releases-prod ARM_DRIVER_APK_LABEL=prod ARM_DRIVER_SERVER=admin-ai@192.168.26.163 ARM_DRIVER_SSH_KEY_FILE="$HOME/.ssh/id_ed25519_arm_driver" tools/release-apk.sh`.
   По умолчанию скрипт собирает отдельный test3-пакет
   `ru.profstroyservices.armdriver.test3` в `releases-isolated`. Test3
-  устанавливается вручную по QR. Для выпуска нужен Firebase-клиент
+  впервые устанавливается вручную по QR. Для выпуска нужен Firebase-клиент
   с этим именем и отдельные `test3.jks` и `test3.pass` (псевдоним
   `armdriver-test3`). Скрипт сверяет Android-пакет, версию и адрес шлюза
   в самом APK до загрузки.
@@ -191,5 +191,5 @@ Backend-разработчик (Go, интеграции, PostgreSQL). Android/K
   `https://arm-driver.profstroy-services.ru/prod/download`; QR —
   `docs/driver-app-prod-download-qr.png`. Test3 остаётся на `/download` и
   использует `docs/driver-app-download-qr.png`. Ссылки читают свой `latest.json`.
-  Установленные test3-версии не перейдут на боевую автоматически: один раз
-  установить боевой APK поверх после проверки пустой очереди событий и фото.
+  Пакеты и ключи test3 и рабочего приложения разделены. Для первого перехода
+  со старого test3 или `0.9.31-test3` установить новую тестовую версию по QR.

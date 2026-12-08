@@ -71,7 +71,7 @@ func (s *Server) appRelease(r *http.Request, public bool) (releaseManifest, *os.
 		dir, appID, versionPattern = s.cfg.IsolatedTestReleasesDir, testAppID, testVersion
 	}
 	client := r.Header.Get("X-Client-Application-Id")
-	if !public && (appID == testAppID || (client != "" && client != appID)) {
+	if !public && client != appID && (appID == testAppID || client != "") {
 		return releaseManifest{}, nil, errNoRelease
 	}
 	manifest, path, err := loadRelease(dir)

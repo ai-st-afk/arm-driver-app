@@ -119,20 +119,34 @@ func TestProductionAPKEndpoints(t *testing.T) {
 	}
 }
 
-func TestTest3OnlyServesIsolatedManualAPK(t *testing.T) {
+func TestTest3UpdatesOnlyTheIsolatedTestApp(t *testing.T) {
 	prodDir, testDir := t.TempDir(), t.TempDir()
 	releaseFixture(t, prodDir, "0.9.0", productionAppID, prodGatewayURL, 0)
 	api := newTestServer(t, config.Config{MobileToken: "mobile-token", ReleasesDir: prodDir, IsolatedTestReleasesDir: testDir})
 	if rec := getApp(api, "/download", nil); rec.Code != http.StatusNotFound {
 		t.Fatalf("test QR fell back to production: %d", rec.Code)
 	}
-	_, apk := releaseFixture(t, testDir, "0.9.0-test3", testAppID, testGatewayURL, 0)
-	for _, app := range []string{"", productionAppID, testAppID} {
+	app := http.Header{"X-Client-Application-Id": {testAppID}}
+	if rec := getApp(api, "/api/mobile/app/latest", app); rec.Code != http.StatusNotFound {
+		t.Fatalf("test update fell back to production: %d", rec.Code)
+	}
+	manifest, apk := releaseFixture(t, testDir, "0.9.0-test3", testAppID, testGatewayURL, 0)
+	for _, app := range []string{"", productionAppID} {
 		for _, path := range []string{"/api/mobile/app/latest", "/api/mobile/app/download", "/api/mobile/app/recovery"} {
 			if rec := getApp(api, path, http.Header{"X-Client-Application-Id": {app}}); rec.Code != http.StatusNotFound {
 				t.Fatalf("test3 exposed automatic update %s (%s): %d", path, app, rec.Code)
 			}
 		}
+	}
+	if rec := getApp(api, "/api/mobile/app/latest", app); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), manifest.SHA256) {
+		t.Fatalf("test update manifest: %d %s", rec.Code, rec.Body)
+	}
+	if rec := getApp(api, "/api/mobile/app/download", app); rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), apk) {
+		t.Fatalf("test update APK: %d", rec.Code)
+	}
+	if rec := getApp(api, "/api/mobile/app/recovery", app); rec.Code != http.StatusNotFound {
+		t.Fatalf("legacy recovery endpoint: %d", rec.Code)
 	}
 	if rec := getApp(api, "/download", nil); rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), apk) {
 		t.Fatalf("test QR download: %d", rec.Code)

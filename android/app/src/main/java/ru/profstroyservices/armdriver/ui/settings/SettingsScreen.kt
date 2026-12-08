@@ -90,26 +90,22 @@ fun SettingsScreen(
             }
 
             LabeledField(label = "Версия приложения", value = BuildConfig.VERSION_NAME)
-            if (BuildConfig.IS_TEST_BUILD) {
-                Text("Тестовую версию устанавливают вручную по QR.", style = MaterialTheme.typography.bodySmall)
-            } else {
-                Text(text = updateStatusText(updateState, installAllowed), style = MaterialTheme.typography.bodySmall)
-                if (!installAllowed) {
-                    OutlinedButton(
-                        onClick = { context.startActivity(installPermissionIntent(context.packageName)) },
-                        modifier = Modifier.fillMaxWidth().height(ButtonHeight)
-                    ) {
-                        Text("Разрешить установку обновлений", style = MaterialTheme.typography.labelLarge)
-                    }
-                }
+            Text(text = updateStatusText(updateState, installAllowed), style = MaterialTheme.typography.bodySmall)
+            if (!installAllowed) {
                 OutlinedButton(
-                    onClick = updateViewModel::checkNow,
-                    enabled = updateState !is UpdateState.Checking && updateState !is UpdateState.Downloading &&
-                        updateState !is UpdateState.Installing,
+                    onClick = { context.startActivity(installPermissionIntent(context.packageName)) },
                     modifier = Modifier.fillMaxWidth().height(ButtonHeight)
                 ) {
-                    Text("Проверить обновления", style = MaterialTheme.typography.labelLarge)
+                    Text("Разрешить установку обновлений", style = MaterialTheme.typography.labelLarge)
                 }
+            }
+            OutlinedButton(
+                onClick = updateViewModel::checkNow,
+                enabled = updateState !is UpdateState.Checking && updateState !is UpdateState.Downloading &&
+                    updateState !is UpdateState.Installing,
+                modifier = Modifier.fillMaxWidth().height(ButtonHeight)
+            ) {
+                Text("Проверить обновления", style = MaterialTheme.typography.labelLarge)
             }
 
             TextButton(onClick = { showService = true }) {

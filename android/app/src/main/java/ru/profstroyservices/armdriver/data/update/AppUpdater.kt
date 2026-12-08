@@ -86,6 +86,9 @@ class AppUpdater @Inject constructor(
     // оно читает ответ целиком в память — 15 МБ APK в лог.
     private val downloadClient = OkHttpClient.Builder().addInterceptor(authInterceptor).addInterceptor(DiagnosticHttpInterceptor(diagnostics)).build()
     private val downloadUrl = BuildConfig.GATEWAY_BASE_URL.trimEnd('/') + "/api/mobile/app/download"
+    private val releaseVersion = Regex(
+        "[0-9]+\\.[0-9]+\\.[0-9]+" + if (BuildConfig.IS_TEST_BUILD) "-test3" else ""
+    )
 
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
@@ -155,7 +158,6 @@ class AppUpdater @Inject constructor(
 
     @Synchronized
     fun check(force: Boolean) {
-        if (BuildConfig.IS_TEST_BUILD) return
         if (checkJob?.isActive == true || installing.get()) return
         val now = SystemClock.elapsedRealtime()
         if (!force && lastCheckAt != 0L && now - lastCheckAt < CHECK_INTERVAL_MS) return
@@ -186,7 +188,7 @@ class AppUpdater @Inject constructor(
             }
             return
         }
-        if (!PRODUCTION_VERSION.matches(release.versionName)) {
+        if (!releaseVersion.matches(release.versionName)) {
             ready = null
             _mandatoryReady.value = false
             _state.value = UpdateState.CheckFailed("Сервер предложил обновление другого контура. (update_channel)")
@@ -431,7 +433,6 @@ class AppUpdater @Inject constructor(
     private companion object {
         const val TAG = "AppUpdater"
         const val CHECK_INTERVAL_MS = 30 * 60 * 1000L
-        val PRODUCTION_VERSION = Regex("[0-9]+\\.[0-9]+\\.[0-9]+")
     }
 }
 
