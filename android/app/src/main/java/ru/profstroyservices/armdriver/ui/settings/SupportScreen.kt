@@ -36,6 +36,7 @@ import ru.profstroyservices.armdriver.data.network.SupportActionDto
 import ru.profstroyservices.armdriver.data.network.SupportInstallationsDto
 import ru.profstroyservices.armdriver.data.network.SupportSnapshotDto
 import ru.profstroyservices.armdriver.data.repository.DRIVER_TIME_ZONE
+import ru.profstroyservices.armdriver.ui.components.formatDepartureDate
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 
@@ -118,7 +119,7 @@ fun SupportScreen(onClose: () -> Unit, viewModel: SupportViewModel = hiltViewMod
                         enabled = !state.busy,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("№${row.number} · ${row.driverName}\n${row.departureDay} · ${row.plate}")
+                        Text("№${row.number} · ${row.driverName}\n${formatDepartureDate(row.departureDay)} · ${row.plate}")
                     }
                 }
             }
@@ -163,7 +164,7 @@ private fun SupportInstallations(result: SupportInstallationsDto, busy: Boolean,
 private fun SupportDetails(snapshot: SupportSnapshotDto, busy: Boolean, onRefresh: () -> Unit) {
     val assignment = snapshot.assignment
     Text("Разнарядка №${assignment.number} · ${assignment.driverName}", style = MaterialTheme.typography.titleLarge)
-    Text("${assignment.departureDay} · ${assignment.plate}")
+    Text("${formatDepartureDate(assignment.departureDay)} · ${assignment.plate}")
     val shift = when {
         snapshot.shiftClosed -> "смена закрыта"
         !snapshot.keysIssued -> "ожидает выдачи ключей"

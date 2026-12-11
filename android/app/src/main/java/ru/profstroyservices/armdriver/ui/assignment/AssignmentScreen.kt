@@ -52,6 +52,7 @@ import ru.profstroyservices.armdriver.ui.components.CargoDetails
 import ru.profstroyservices.armdriver.ui.components.DriverTripComment
 import ru.profstroyservices.armdriver.ui.components.LabeledField
 import ru.profstroyservices.armdriver.ui.components.TripContacts
+import ru.profstroyservices.armdriver.ui.components.formatDepartureDate
 import ru.profstroyservices.armdriver.ui.components.formatTime
 import ru.profstroyservices.armdriver.ui.components.pointLabel
 import ru.profstroyservices.armdriver.ui.components.pointShortLabel
@@ -216,11 +217,12 @@ private fun AssignmentContent(
 ) {
     val state = content.state
     val assignment = state.assignment
+    val departureDate = formatDepartureDate(assignment.departureDay)
 
     Text(text = "Разнарядка № ${state.label}", style = MaterialTheme.typography.headlineSmall)
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        LabeledField(label = "Дата выезда", value = assignment.departureDay)
+        LabeledField(label = "Дата выезда", value = departureDate)
         LabeledField(label = "Водитель", value = assignment.driver.name ?: assignment.driver.id)
         LabeledField(
             label = "Машина",
@@ -342,8 +344,8 @@ private fun AssignmentContent(
                 Text(
                     text = when {
                         departureDay == null -> "Некорректная дата выезда в разнарядке. Обратитесь к диспетчеру."
-                        departureDay.isAfter(today) -> "Начать смену можно только в день выезда — ${assignment.departureDay}."
-                        else -> "Дата выезда ${assignment.departureDay} прошла. Уточните разнарядку у диспетчера."
+                        departureDay.isAfter(today) -> "Начать смену можно только в день выезда — $departureDate."
+                        else -> "Дата выезда $departureDate прошла. Уточните разнарядку у диспетчера."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error

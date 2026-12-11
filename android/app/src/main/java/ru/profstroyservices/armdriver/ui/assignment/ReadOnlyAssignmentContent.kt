@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import ru.profstroyservices.armdriver.data.repository.AssignmentState
 import ru.profstroyservices.armdriver.ui.components.CargoDetails
 import ru.profstroyservices.armdriver.ui.components.LabeledField
+import ru.profstroyservices.armdriver.ui.components.formatDepartureDate
 import ru.profstroyservices.armdriver.ui.components.formatTime
 import ru.profstroyservices.armdriver.ui.components.pointLabel
 
@@ -21,7 +22,7 @@ fun ReadOnlyAssignmentContent(state: AssignmentState) {
     val assignment = state.assignment
     Text("Разнарядка № ${state.label}", style = MaterialTheme.typography.headlineSmall)
     Text("Маршрут для просмотра. Отметки и фото отправляет водитель.", style = MaterialTheme.typography.bodyMedium)
-    LabeledField("Дата выезда", assignment.departureDay)
+    LabeledField("Дата выезда", formatDepartureDate(assignment.departureDay))
     LabeledField("Водитель", assignment.driver.name ?: assignment.driver.id)
     LabeledField("Машина", listOfNotNull(assignment.vehicle.name, assignment.vehicle.plate).joinToString(" "))
     LabeledField("Статус разнарядки", assignment.status)
