@@ -8,6 +8,7 @@ import (
 func assignmentToResponse(a assignmentXML) assignmentResponse {
 	trips := make([]tripResponse, 0, len(a.Trips))
 	for _, trip := range a.Trips {
+		trip.DriverComment = strings.TrimSpace(trip.DriverComment)
 		response := tripResponse{tripXML: trip}
 		if trip.CargoRaw != "" {
 			loaded := strings.EqualFold(trip.CargoRaw, "true")

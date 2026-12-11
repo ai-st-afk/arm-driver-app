@@ -135,6 +135,9 @@ func validateAssignment(a assignmentXML) error {
 		if len([]rune(trip.CancelReason)) > 200 {
 			return fmt.Errorf("ездка %s: ПричинаОтмены длиннее 200 символов", trip.ID)
 		}
+		if len([]rune(trip.DriverComment)) > 500 {
+			return fmt.Errorf("ездка %s: КомментарийДляВодителя длиннее 500 символов", trip.ID)
+		}
 		if trip.CargoRaw != "" && !strings.EqualFold(trip.CargoRaw, "true") && !strings.EqualFold(trip.CargoRaw, "false") {
 			return fmt.Errorf("ездка %s: некорректный признак ГрузВМашине: %q", trip.ID, trip.CargoRaw)
 		}

@@ -99,7 +99,8 @@ data class TripDto(
     @SerialName("plan_load") val planLoad: String? = null,
     @SerialName("plan_unload") val planUnload: String? = null,
     val cargo: CargoDto = CargoDto(),
-    val contacts: List<TripContactDto> = emptyList()
+    val contacts: List<TripContactDto> = emptyList(),
+    @SerialName("driver_comment") val driverComment: String? = null
 )
 
 @Serializable

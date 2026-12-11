@@ -118,7 +118,7 @@ internal fun updatedAssignment(
     val freshIds = assignment.trips.map { it.id }.toSet()
     val vanished = previous?.toAssignmentDto()?.trips.orEmpty()
         .filter { it.id !in freshIds }
-        .map { it.copy(status = STATUS_CANCELLED) }
+        .map { it.copy(status = STATUS_CANCELLED, driverComment = null) }
     val old = previous?.toAssignmentDto()
     val cancelledNow = assignment.trips.any { trip ->
         trip.status == STATUS_CANCELLED && old?.trips?.firstOrNull { it.id == trip.id }?.status != STATUS_CANCELLED
@@ -148,7 +148,8 @@ internal fun updatedAssignment(
                 basisTripId = incoming?.basisTripId,
                 stages = incoming?.stages,
                 cargoInVehicle = incoming?.cargoInVehicle,
-                nextStage = incoming?.nextStage
+                nextStage = incoming?.nextStage,
+                driverComment = incoming?.driverComment
             )
             if (incoming?.status == STATUS_FAILED) withoutFacts.copy(status = incoming.status, cancelReason = incoming.cancelReason)
             else if (prior.status == STATUS_FAILED && incoming?.status == STATUS_ASSIGNED && !incoming.stages?.unloaded.isNullOrBlank()) {

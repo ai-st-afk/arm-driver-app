@@ -57,8 +57,8 @@ android {
         applicationId = appId
         minSdk = 29
         targetSdk = 35
-        versionCode = if (buildTarget == "prod") 73 else 74
-        versionName = if (buildTarget == "prod") "0.9.33" else "0.9.33-test3"
+        versionCode = if (buildTarget == "prod") 75 else 76
+        versionName = if (buildTarget == "prod") "0.9.34" else "0.9.34-test3"
         manifestPlaceholders["appLabel"] =
             if (buildTarget == "prod") "АРМ водителя" else "АРМ водителя (ТЕСТ)"
 

@@ -138,9 +138,15 @@ class AssignmentStateRepository @Inject constructor(
 // КлючиВыданы/ВремяВыдачиКлючей, настоящего пересмотра разнарядки не было.
 fun isTrivialKeysVersionBump(old: AssignmentDto, new: AssignmentDto): Boolean {
     if (new.version <= old.version) return false
+    // При выдаче ключей сохраняем штатное подтверждение, даже если одновременно
+    // обновился комментарий. Сам комментарий подтверждать не нужно.
+    val keysChanged = old.keysIssued != new.keysIssued || old.keysIssuedAt != new.keysIssuedAt
     return old.copy(
         version = new.version, keysIssued = new.keysIssued, keysIssuedAt = new.keysIssuedAt,
         vehicleKeysPhotosConfirmed = new.vehicleKeysPhotosConfirmed,
-        vehicleMedicPhotosConfirmed = new.vehicleMedicPhotosConfirmed
+        vehicleMedicPhotosConfirmed = new.vehicleMedicPhotosConfirmed,
+        trips = if (keysChanged) old.trips.map { trip ->
+            trip.copy(driverComment = new.trips.firstOrNull { it.id == trip.id }?.driverComment)
+        } else old.trips
     ) == new
 }

@@ -1,6 +1,6 @@
 services:
   gateway:
-    image: arm-driver-app-gateway-test3:isolated-v72
+    image: arm-driver-app-gateway-test3:driver-comment-v76
     logging:
       driver: json-file
       options:
@@ -33,7 +33,7 @@ services:
       - ./releases-isolated:/app/releases-isolated:ro
 
   gateway-prod:
-    image: arm-driver-app-gateway-prod:release-v67
+    image: arm-driver-app-gateway-prod:driver-comment-v75
     logging:
       driver: json-file
       options:

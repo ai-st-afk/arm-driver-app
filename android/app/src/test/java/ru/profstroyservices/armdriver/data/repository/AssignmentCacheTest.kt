@@ -30,6 +30,31 @@ class AssignmentCacheTest {
     }
 
     @Test
+    fun `driver comments persist by trip and clear without acknowledging again`() {
+        val first = assignment.trips.single().copy(driverComment = "Заезд через КПП № 2")
+        val second = first.copy(id = "other", order = 2, driverComment = "Позвонить прорабу")
+        val initial = assignment.copy(trips = listOf(first, second))
+        val cached = initial.toEntity("driver", 100).copy(ackRequiredVersion = 2)
+        assertEquals(initial, cached.toAssignmentDto())
+
+        val revised = initial.copy(version = 3, trips = listOf(
+            first.copy(driverComment = "Заезд через КПП № 3"), second.copy(driverComment = null)
+        ))
+        val updated = updatedAssignment(revised, cached, "driver", 200)!!
+        assertEquals(revised, updated.toAssignmentDto())
+        assertEquals(2, updated.ackRequiredVersion)
+        assertNull(updatedAssignment(initial, updated, "driver", 300))
+        assertNull(updatedAssignment(initial.copy(version = 3), updated, "driver", 300))
+        assertTrue(isTrivialKeysVersionBump(initial, revised.copy(keysIssued = true)))
+        assertEquals(false, isTrivialKeysVersionBump(initial, revised))
+        val rerouted = revised.copy(trips = listOf(
+            revised.trips.first().copy(unloadPoint = PointDto(address = "Другая площадка")),
+            revised.trips.last()
+        ))
+        assertEquals(3, updatedAssignment(rerouted, cached, "driver", 400)!!.ackRequiredVersion)
+    }
+
+    @Test
     fun `photo recovery updates only its marker without a new route version`() {
         val issued = assignment.copy(keysIssued = true, keysIssuedAt = "2026-10-16T08:00:00+03:00")
         val cached = issued.toEntity("driver", 100).copy(ackRequiredVersion = 2)

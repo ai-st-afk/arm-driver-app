@@ -82,6 +82,7 @@ import ru.profstroyservices.armdriver.ui.photo.AssignmentPhotoViewModel
 import ru.profstroyservices.armdriver.ui.components.CallDispatcherButton
 import ru.profstroyservices.armdriver.ui.components.LabeledField
 import ru.profstroyservices.armdriver.ui.components.CargoDetails
+import ru.profstroyservices.armdriver.ui.components.DriverTripComment
 import ru.profstroyservices.armdriver.ui.components.TripContacts
 import ru.profstroyservices.armdriver.ui.components.firstNotBlank
 import ru.profstroyservices.armdriver.ui.components.formatEventDateTime
@@ -549,6 +550,7 @@ private fun TripRow(
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             CollapsedHeader(state = state, isActive = isActive)
+            DriverTripComment(state.trip.driverComment)
             if (unloadChanged) {
                 Text(
                     text = if (state.trip.returnToDepot == true) "Возврат на завод: ${pointLabel(state.trip.unloadPoint)}"

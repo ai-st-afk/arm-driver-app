@@ -117,23 +117,24 @@ type contactPhoneXML struct {
 }
 
 type tripXML struct {
-	ID           string           `xml:"Идентификатор" json:"id"`
-	Order        int              `xml:"Порядок" json:"order"`
-	Status       string           `xml:"Статус" json:"status"`
-	CancelReason string           `xml:"ПричинаОтмены" json:"cancel_reason,omitempty"`
-	Customer     string           `xml:"Заказчик" json:"customer,omitempty"`
-	BasisTripID  string           `xml:"ЕздкаОснование" json:"basis_trip_id,omitempty"`
-	Stages       *tripStagesXML   `xml:"Этапы" json:"stages,omitempty"`
-	CargoRaw     string           `xml:"ГрузВМашине" json:"-"`
-	ReturnRaw    string           `xml:"Возврат" json:"-"`
-	NextStage    *string          `xml:"СледующийЭтап" json:"next_stage,omitempty"`
-	Trailer      trailerXML       `xml:"Прицеп" json:"trailer,omitempty"`
-	LoadPoint    pointXML         `xml:"ПунктПогрузки" json:"load_point"`
-	UnloadPoint  pointXML         `xml:"ПунктРазгрузки" json:"unload_point"`
-	PlanLoad     string           `xml:"ПланПогрузки" json:"plan_load,omitempty"`
-	PlanUnload   string           `xml:"ПланРазгрузки" json:"plan_unload,omitempty"`
-	Cargo        cargoXML         `xml:"Груз" json:"cargo"`
-	Contacts     []tripContactXML `xml:"Контакты>Контакт" json:"contacts,omitempty"`
+	ID            string           `xml:"Идентификатор" json:"id"`
+	Order         int              `xml:"Порядок" json:"order"`
+	Status        string           `xml:"Статус" json:"status"`
+	CancelReason  string           `xml:"ПричинаОтмены" json:"cancel_reason,omitempty"`
+	Customer      string           `xml:"Заказчик" json:"customer,omitempty"`
+	DriverComment string           `xml:"КомментарийДляВодителя" json:"driver_comment,omitempty"`
+	BasisTripID   string           `xml:"ЕздкаОснование" json:"basis_trip_id,omitempty"`
+	Stages        *tripStagesXML   `xml:"Этапы" json:"stages,omitempty"`
+	CargoRaw      string           `xml:"ГрузВМашине" json:"-"`
+	ReturnRaw     string           `xml:"Возврат" json:"-"`
+	NextStage     *string          `xml:"СледующийЭтап" json:"next_stage,omitempty"`
+	Trailer       trailerXML       `xml:"Прицеп" json:"trailer,omitempty"`
+	LoadPoint     pointXML         `xml:"ПунктПогрузки" json:"load_point"`
+	UnloadPoint   pointXML         `xml:"ПунктРазгрузки" json:"unload_point"`
+	PlanLoad      string           `xml:"ПланПогрузки" json:"plan_load,omitempty"`
+	PlanUnload    string           `xml:"ПланРазгрузки" json:"plan_unload,omitempty"`
+	Cargo         cargoXML         `xml:"Груз" json:"cargo"`
+	Contacts      []tripContactXML `xml:"Контакты>Контакт" json:"contacts,omitempty"`
 }
 
 type tripStagesXML struct {

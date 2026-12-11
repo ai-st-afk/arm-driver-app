@@ -1,6 +1,21 @@
 package httpapi
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
+
+func TestValidateDriverCommentLength(t *testing.T) {
+	a := assignmentXML{ID: "assignment", Version: 1, Driver: personXML{ID: "driver"}, Vehicle: vehicleXML{ID: "vehicle"},
+		Trips: []tripXML{{ID: "trip", Order: 1, DriverComment: strings.Repeat("я", 500)}}}
+	if err := validateAssignment(a); err != nil {
+		t.Fatal(err)
+	}
+	a.Trips[0].DriverComment += "я"
+	if err := validateAssignment(a); err == nil || !strings.Contains(err.Error(), "КомментарийДляВодителя") {
+		t.Fatalf("expected driver comment validation error, got %v", err)
+	}
+}
 
 func TestValidateEventsRequiresTripForTripLevelEvent(t *testing.T) {
 	batch := eventsXML{Events: []eventXML{{

@@ -49,6 +49,7 @@ import ru.profstroyservices.armdriver.ui.photo.AssignmentPhotoControls
 import ru.profstroyservices.armdriver.ui.photo.AssignmentPhotoViewModel
 import ru.profstroyservices.armdriver.ui.components.CallDispatcherButton
 import ru.profstroyservices.armdriver.ui.components.CargoDetails
+import ru.profstroyservices.armdriver.ui.components.DriverTripComment
 import ru.profstroyservices.armdriver.ui.components.LabeledField
 import ru.profstroyservices.armdriver.ui.components.TripContacts
 import ru.profstroyservices.armdriver.ui.components.formatTime
@@ -452,6 +453,7 @@ private fun UpcomingTrips(state: AssignmentState) {
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
+                DriverTripComment(trip.driverComment)
                 if (progress.isCancelled) {
                     Text(
                         text = "Рейс отменён" + (trip.cancelReason?.let { ": $it" } ?: ""),
