@@ -21,6 +21,7 @@ func assignmentToResponse(a assignmentXML) assignmentResponse {
 		trips = append(trips, response)
 	}
 	return assignmentResponse{
+		WorkState: a.WorkState, WorkIntervals: a.WorkIntervals, WorkAction: a.WorkAction,
 		ID:                a.ID,
 		Version:           a.Version,
 		Number:            a.Number,
@@ -56,17 +57,18 @@ func eventsRequestToXML(req eventsRequest) eventsXML {
 	events := eventsXML{Events: make([]eventXML, 0, len(req.Events))}
 	for _, event := range req.Events {
 		events.Events = append(events.Events, eventXML{
-			ID:         event.ID,
-			Type:       event.Type,
-			DriverID:   event.DriverID,
-			Assignment: event.AssignmentID,
-			TripID:     event.TripID,
-			SlotID:     event.SlotID,
-			Time:       event.Time,
-			Comment:    event.Comment,
-			Reason:     event.Reason,
-			ReasonCode: event.ReasonCode,
-			GeoTag:     geoTagRequestToXML(event.GeoTag),
+			WorkIntervalID: event.WorkIntervalID,
+			ID:             event.ID,
+			Type:           event.Type,
+			DriverID:       event.DriverID,
+			Assignment:     event.AssignmentID,
+			TripID:         event.TripID,
+			SlotID:         event.SlotID,
+			Time:           event.Time,
+			Comment:        event.Comment,
+			Reason:         event.Reason,
+			ReasonCode:     event.ReasonCode,
+			GeoTag:         geoTagRequestToXML(event.GeoTag),
 		})
 	}
 	return events

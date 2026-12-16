@@ -14,9 +14,11 @@ var (
 )
 
 var assignmentLevelEvents = map[string]bool{
-	"Ознакомление":   true,
-	"НачалоСмены":    true,
-	"ОкончаниеСмены": true,
+	"Ознакомление":       true,
+	"НачалоСмены":        true,
+	"ОкончаниеСмены":     true,
+	"ПриостановкаСмены":  true,
+	"ВозобновлениеСмены": true,
 }
 
 var tripLevelEvents = map[string]bool{
@@ -80,6 +82,9 @@ func validateAssignment(a assignmentXML) error {
 		if len([]rune(task.Reason)) > 500 {
 			return errors.New("задача погрузки: Причина длиннее 500 символов")
 		}
+	}
+	if err := validateWorkIntervals(a); err != nil {
+		return err
 	}
 	if a.DepartureDay != "" {
 		if _, err := time.Parse(time.DateOnly, a.DepartureDay); err != nil {
@@ -208,6 +213,13 @@ func validateEvents(batch eventsXML) error {
 		}
 		if event.ReasonCode != "" && event.Type != "Срыв" {
 			return fmt.Errorf("событие %s: КодПричины допустим только для Срыв", event.ID)
+		}
+		if event.WorkIntervalID != "" {
+			if !guidPattern.MatchString(event.WorkIntervalID) || !guidPattern.MatchString(event.ID) || !workEventType(event.Type) {
+				return fmt.Errorf("событие %s: некорректный ИнтервалРаботы", event.ID)
+			}
+		} else if event.Type == "ПриостановкаСмены" || event.Type == "ВозобновлениеСмены" {
+			return fmt.Errorf("событие %s: обязателен ИнтервалРаботы", event.ID)
 		}
 		if event.Type == "ПогрузилДругуюМашину" || event.Type == "НеВыполнилПогрузку" {
 			if !guidPattern.MatchString(event.SlotID) || event.TripID != "" {

@@ -13,6 +13,8 @@ import ru.profstroyservices.armdriver.data.network.PointDto
 import ru.profstroyservices.armdriver.data.network.TripDto
 import ru.profstroyservices.armdriver.data.network.TripStagesDto
 import ru.profstroyservices.armdriver.data.network.VehicleDto
+import ru.profstroyservices.armdriver.data.network.WorkActionDto
+import ru.profstroyservices.armdriver.data.network.WorkIntervalDto
 import java.time.LocalDate
 
 class AssignmentStateTest {
@@ -58,6 +60,64 @@ class AssignmentStateTest {
         val first = assignmentState(assignment("A"), listOf(event("A", EventTypes.NACHALO_SMENY, time = sameTime)))
         val second = assignmentState(assignment("B"), listOf(event("B", EventTypes.NACHALO_SMENY, time = sameTime)))
         assertEquals(currentAssignment(listOf(first, second))?.id, currentAssignment(listOf(second, first))?.id)
+    }
+
+    @Test
+    fun workSwitchWaitsFor1CAndOpensOnlyTripsOfItsNewInterval() {
+        val morning = WorkIntervalDto("morning", "Завершён")
+        val evening = WorkIntervalDto("evening", "Запланирован", planStart = "2026-09-22T17:30:00+03:00")
+        val routeA = assignment("A", version = 13, keysIssued = true, trips = listOf(
+            trip("morning-trip", 1).copy(workIntervalId = morning.id),
+            trip("evening-trip", 2).copy(workIntervalId = evening.id)
+        )).copy(shiftStarted = true, workState = WORK_PAUSED,
+            workIntervals = listOf(morning, evening), workAction = WorkActionDto("Возобновить", evening.id, true))
+        val ack = event("A", EventTypes.OZNAKOMLENIE, version = 13)
+        val resume = event("A", EventTypes.RESUME_WORK, version = 13, sent = true).copy(workIntervalId = evening.id)
+        val waiting = assignmentState(routeA, listOf(ack, resume)).copy(workTransitionPending = true)
+        assertTrue(resume.isWorkTransitionPending)
+        assertTrue(resume.copy(confirmedAt = "2026-09-22T15:23:00+03:00", workResultVersions = "[]").isWorkTransitionPending)
+        assertFalse(waiting.canMarkTrips)
+        assertEquals("Ожидает подтверждения 1С и обновления разнарядок", waiting.workTransition()?.blockedReason)
+        assertFalse(resume.copy(lastError = "В работе другая машина").isWorkTransitionPending)
+
+        val available = waiting.copy(workTransitionPending = false)
+        assertEquals(EventTypes.RESUME_WORK, available.workTransition()?.eventType)
+        assertNull(available.workTransition()?.blockedReason)
+        assertFalse(available.canStartShift)
+        assertEquals("Сначала приостановите работу на другой машине",
+            available.copy(otherActiveWork = true).workTransition()?.blockedReason)
+
+        val running = assignmentState(routeA.copy(version = 14, workState = WORK_ACTIVE,
+            workIntervals = listOf(morning, evening.copy(state = WORK_ACTIVE)),
+            workAction = WorkActionDto("Приостановить", evening.id, false, "Есть начатая ездка")
+        ), listOf(ack, resume), ackRequiredVersion = 13)
+        assertEquals(AssignmentPhase.IN_SHIFT, running.phase)
+        assertEquals("evening-trip", running.activeTrip?.trip?.id)
+        assertFalse(running.canMarkTripStep("morning-trip", EventTypes.PRIBYL_NA_POGRUZKU))
+        assertTrue(running.canMarkTripStep("evening-trip", EventTypes.PRIBYL_NA_POGRUZKU))
+        assertFalse(running.copy(conflictingActiveWork = true).canMarkTrips)
+        assertEquals("Есть начатая ездка", running.workTransition()?.blockedReason)
+
+        val finished = assignmentState(routeA.copy(workState = WORK_COMPLETE), listOf(ack))
+        assertEquals(AssignmentPhase.FINISHED, finished.phase)
+        assertFalse(finished.assignment.shiftClosed)
+        assertNull(finished.workTransition())
+    }
+
+    @Test
+    fun firstWorkIntervalNeverStartsOptimistically() {
+        val today = LocalDate.of(2026, 9, 22)
+        val first = WorkIntervalDto("first", "Запланирован")
+        val route = assignment("A", keysIssued = true).copy(workState = WORK_WAITING, workIntervals = listOf(first))
+        val ack = event("A", EventTypes.OZNAKOMLENIE)
+        val start = event("A", EventTypes.NACHALO_SMENY, sent = true).copy(workIntervalId = first.id)
+        val state = assignmentState(route, listOf(ack, start)).copy(workTransitionPending = true)
+        assertEquals(AssignmentPhase.ACCEPTED, state.phase)
+        assertFalse(state.canMarkTrips)
+        val ready = state.copy(workTransitionPending = false)
+        assertEquals(first.id, ready.workTransition(today)?.intervalId)
+        assertNull(ready.workTransition(today)?.blockedReason)
+        assertEquals("Начать работу можно в дату выезда", ready.workTransition(today.plusDays(1))?.blockedReason)
     }
 
     private var eventSeq = 0

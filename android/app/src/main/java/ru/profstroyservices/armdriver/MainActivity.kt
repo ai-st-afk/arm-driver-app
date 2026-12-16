@@ -27,7 +27,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
+import ru.profstroyservices.armdriver.data.repository.WorkTransitionMonitor
 import ru.profstroyservices.armdriver.data.location.GeoTagProvider
 import ru.profstroyservices.armdriver.ui.AppNavHost
 import ru.profstroyservices.armdriver.ui.theme.ArmDriverTheme
@@ -37,10 +42,14 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
 
     @Inject lateinit var geoTagProvider: GeoTagProvider
+    @Inject lateinit var workTransitionMonitor: WorkTransitionMonitor
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { workTransitionMonitor.monitor() }
+        }
         setContent {
             ArmDriverTheme {
                 RequestStartupPermissions(onLocationGranted = geoTagProvider::startWarming)

@@ -57,9 +57,14 @@ class EventQueueRepository @Inject constructor(
         comment: String = "",
         reason: String? = null,
         reasonCode: String? = null,
-        occurredAt: String = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+        occurredAt: String = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
+        workIntervalId: String? = null
     ): String? = queueLock.withLock {
+        val blockedByTransition = (workIntervalId != null || tripId != null || type == EventTypes.NACHALO_SMENY) &&
+            dao.getPendingWork(driverId).isNotEmpty()
+        if (blockedByTransition) return@withLock null
         val duplicate = when {
+            workIntervalId != null -> dao.existsWorkAction(assignmentId, type, workIntervalId, assignmentVersion)
             type == EventTypes.OZNAKOMLENIE -> dao.existsForVersion(assignmentId, type, assignmentVersion)
             tripId != null && (type == EventTypes.SRYV || type == EventTypes.PRIBYL_NA_RAZGRUZKU) ->
                 dao.existsForTripVersion(assignmentId, type, tripId, assignmentVersion)
@@ -81,6 +86,7 @@ class EventQueueRepository @Inject constructor(
                 assignmentId = assignmentId,
                 tripId = tripId,
                 slotId = slotId,
+                workIntervalId = workIntervalId,
                 time = occurredAt,
                 comment = comment,
                 reason = reason,
@@ -155,12 +161,13 @@ class EventQueueRepository @Inject constructor(
             throw error
         }
         val confirmedAt = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
-        val ids = unsent.map { it.id }.toSet()
+        val byId = unsent.associateBy { it.id }
         for (result in response.events) {
-            if (result.id !in ids) continue
+            val event = byId[result.id] ?: continue
             if (result.accepted) {
-                dao.markSent(result.id, confirmedAt)
-                diagnostics?.note("event.confirmed", "event_id" to result.id)
+                dao.markSent(result.id, confirmedAt.takeIf { event.workIntervalId == null })
+                val diagnostic = if (event.workIntervalId == null) "event.confirmed" else "event.buffered"
+                diagnostics?.note(diagnostic, "event_id" to result.id)
             } else {
                 // Причину отказа 1С присылает вместе с ответом — раньше мы её
                 // выбрасывали, и водитель видел только счётчик «не отправлено».

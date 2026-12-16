@@ -47,14 +47,27 @@ class AssignmentStateRepository @Inject constructor(
                     .distinctUntilChanged()
                     .map { cached -> cached.map { it.toAssignmentDto() to it } }
                 combine(decoded, events.observeAll().distinctUntilChanged()) { cached, allEvents ->
-                    val byAssignment = allEvents.groupBy { it.assignmentId }
-                    cached.map { (assignment, entity) ->
+                    val driverEvents = allEvents.filter { it.driverId == driverId }
+                    val byAssignment = driverEvents.groupBy { it.assignmentId }
+                    val pendingWork = driverEvents.any { it.isWorkTransitionPending }
+                    val states = cached.map { (assignment, entity) ->
                         assignmentState(
                             assignment,
                             byAssignment[assignment.id].orEmpty(),
                             entity.ackRequiredVersion.takeIf { it > 0 } ?: entity.version,
                             entity.changedUnloadTripIds.split(',').filter { it.isNotBlank() }.toSet()
-                        ).copy(updatedAt = entity.updatedAt)
+                        ).copy(
+                            updatedAt = entity.updatedAt,
+                            workTransitionPending = pendingWork,
+                            workTransitionError = byAssignment[assignment.id]?.lastOrNull {
+                                it.workIntervalId != null && !it.cancelled
+                            }?.lastError
+                        )
+                    }
+                    val active = states.filter { it.phase == AssignmentPhase.IN_SHIFT && !it.assignment.isReadOnly }
+                    val conflicting = active.size > 1 && active.any { it.hasWorkIntervals }
+                    states.map { state ->
+                        state.copy(otherActiveWork = active.any { it.id != state.id }, conflictingActiveWork = conflicting)
                     }
                 }
             }
@@ -77,9 +90,9 @@ class AssignmentStateRepository @Inject constructor(
                     reacknowledgeTrivialVersionBumps(before, fresh, driverId)
                     val openShift = observeStates().first()
                         .filter { !it.assignment.isReadOnly && it.assignment.loadingTask == null && (it.phase == AssignmentPhase.IN_SHIFT ||
-                            (it.phase == AssignmentPhase.FINISHED || it.phase == AssignmentPhase.REPLACED) && !it.assignment.shiftClosed) }
+                            (it.phase == AssignmentPhase.FINISHED || it.phase == AssignmentPhase.REPLACED || it.assignment.workState == WORK_PAUSED) && !it.assignment.shiftClosed) }
                         .map { it.id }
-                    cache.deleteForDriverExcept(driverId, fresh.map { it.id } + openShift)
+                    cache.deleteForDriverExcept(driverId, fresh.map { it.id } + openShift + events.getPendingWork(driverId).map { it.assignmentId })
                 }
             }
         }

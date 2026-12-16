@@ -41,6 +41,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import ru.profstroyservices.armdriver.R
+import ru.profstroyservices.armdriver.data.repository.WORK_COMPLETE
+import ru.profstroyservices.armdriver.ui.components.WorkIntervalControls
+import ru.profstroyservices.armdriver.ui.components.workStatusLabel
 import ru.profstroyservices.armdriver.data.repository.AssignmentPhase
 import ru.profstroyservices.armdriver.data.repository.AssignmentState
 import ru.profstroyservices.armdriver.data.repository.DRIVER_TIME_ZONE
@@ -141,6 +144,7 @@ fun AssignmentScreen(
                         today = today,
                         onAcknowledge = viewModel::onAcknowledge,
                         onStartShift = viewModel::onStartShift,
+                        onWorkAction = viewModel::onWorkAction,
                         keysPhotoDone = PhotoKind.VEHICLE_KEYS in completedPhotos,
                         photoViewModel = photoViewModel
                     )
@@ -181,7 +185,7 @@ private fun StatusBadge(state: AssignmentState) {
     }
 }
 
-fun statusLabel(state: AssignmentState): String = when (state.phase) {
+fun statusLabel(state: AssignmentState): String = workStatusLabel(state) ?: when (state.phase) {
     AssignmentPhase.NEW -> if (state.needsReacknowledge) "изменена" else "не принята"
     AssignmentPhase.ACCEPTED -> "принята"
     AssignmentPhase.IN_SHIFT -> if (state.cancelledByDispatcher) "отменена диспетчером" else "смена идёт"
@@ -212,6 +216,7 @@ private fun AssignmentContent(
     today: LocalDate,
     onAcknowledge: () -> Unit,
     onStartShift: () -> Unit,
+    onWorkAction: () -> Unit,
     keysPhotoDone: Boolean,
     photoViewModel: AssignmentPhotoViewModel
 ) {
@@ -220,6 +225,10 @@ private fun AssignmentContent(
     val departureDate = formatDepartureDate(assignment.departureDay)
 
     Text(text = "Разнарядка № ${state.label}", style = MaterialTheme.typography.headlineSmall)
+
+    if (state.hasWorkIntervals) {
+        WorkIntervalControls(state, keysPhotoDone, onWorkAction, today, showSchedule = true)
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         LabeledField(label = "Дата выезда", value = departureDate)
@@ -307,7 +316,7 @@ private fun AssignmentContent(
             }
             Button(
                 onClick = onAcknowledge,
-                enabled = state.phase == AssignmentPhase.NEW,
+                enabled = state.phase == AssignmentPhase.NEW || state.hasWorkIntervals && state.needsReacknowledge,
                 modifier = Modifier.fillMaxWidth().height(ButtonHeight)
             ) {
                 // Тип события в контракте с 1С — `Ознакомление`.
@@ -319,44 +328,46 @@ private fun AssignmentContent(
             if (assignment.keysIssued) {
                 AssignmentPhotoControls(PhotoKind.VEHICLE_KEYS, viewModel = photoViewModel)
             }
-            Button(
-                onClick = onStartShift,
-                enabled = state.canStartShiftOn(today) && content.otherOpenShiftLabel == null &&
-                    !content.continuesSameDriverShift && keysPhotoDone,
-                modifier = Modifier.fillMaxWidth().height(ButtonHeight),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
-            ) {
-                Text(if (content.continuesSameDriverShift) "Ожидаем продолжение смены от 1С" else "Начать смену",
-                    style = MaterialTheme.typography.labelLarge)
-            }
-            // Механик выдаёт ключи своим АРМ, отдельно от диспетчера —
-            // до этого "Начать смену" недоступна, даже если разнарядка уже
-            // принята (нововведение 2026-10-13, architecture.md §14).
-            if (state.phase == AssignmentPhase.ACCEPTED && !assignment.keysIssued) {
-                Text(
-                    text = "Ожидайте выдачи ключей механиком.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-            if (state.phase == AssignmentPhase.ACCEPTED && assignment.keysIssued && !state.canStartShiftOn(today)) {
-                val departureDay = runCatching { LocalDate.parse(assignment.departureDay) }.getOrNull()
-                Text(
-                    text = when {
-                        departureDay == null -> "Некорректная дата выезда в разнарядке. Обратитесь к диспетчеру."
-                        departureDay.isAfter(today) -> "Начать смену можно только в день выезда — $departureDate."
-                        else -> "Дата выезда $departureDate прошла. Уточните разнарядку у диспетчера."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-            content.otherOpenShiftLabel?.let { other ->
-                Text(
-                    text = "Сначала дождитесь закрытия смены по разнарядке № $other в 1С.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error
-                )
+            if (!state.hasWorkIntervals) {
+                Button(
+                    onClick = onStartShift,
+                    enabled = state.canStartShiftOn(today) && content.otherOpenShiftLabel == null &&
+                        !content.continuesSameDriverShift && keysPhotoDone,
+                    modifier = Modifier.fillMaxWidth().height(ButtonHeight),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
+                ) {
+                    Text(if (content.continuesSameDriverShift) "Ожидаем продолжение смены от 1С" else "Начать смену",
+                        style = MaterialTheme.typography.labelLarge)
+                }
+                // Механик выдаёт ключи своим АРМ, отдельно от диспетчера —
+                // до этого "Начать смену" недоступна, даже если разнарядка уже
+                // принята (нововведение 2026-10-13, architecture.md §14).
+                if (state.phase == AssignmentPhase.ACCEPTED && !assignment.keysIssued) {
+                    Text(
+                        text = "Ожидайте выдачи ключей механиком.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                if (state.phase == AssignmentPhase.ACCEPTED && assignment.keysIssued && !state.canStartShiftOn(today)) {
+                    val departureDay = runCatching { LocalDate.parse(assignment.departureDay) }.getOrNull()
+                    Text(
+                        text = when {
+                            departureDay == null -> "Некорректная дата выезда в разнарядке. Обратитесь к диспетчеру."
+                            departureDay.isAfter(today) -> "Начать смену можно только в день выезда — $departureDate."
+                            else -> "Дата выезда $departureDate прошла. Уточните разнарядку у диспетчера."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                content.otherOpenShiftLabel?.let { other ->
+                    Text(
+                        text = "Сначала дождитесь закрытия смены по разнарядке № $other в 1С.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
 
@@ -391,7 +402,7 @@ private fun AssignmentContent(
                     )
                 }
             }
-            Text(
+            if (!state.hasWorkIntervals) Text(
                 text = if (state.allTripsResolved) {
                     if (assignment.keysAccepted) "Рейсы завершены. Пройдите осмотр у медика. Смену закроет 1С после его подтверждения."
                     else "Рейсы завершены. Сдайте ключи механику и пройдите осмотр у медика. Смену закроет 1С."
@@ -401,12 +412,16 @@ private fun AssignmentContent(
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold
             )
-            if (state.allTripsResolved && !assignment.shiftClosed && keysPhotoDone) {
+            if (!state.hasWorkIntervals && state.allTripsResolved && !assignment.shiftClosed && keysPhotoDone) {
                 AssignmentPhotoControls(PhotoKind.VEHICLE_MEDIC, viewModel = photoViewModel)
             }
         }
 
-        AssignmentPhase.FINISHED -> Text(
+        AssignmentPhase.FINISHED -> {
+            if (assignment.workState == WORK_COMPLETE && !assignment.shiftClosed) {
+                AssignmentPhotoControls(PhotoKind.VEHICLE_MEDIC, viewModel = photoViewModel)
+            }
+            Text(
             text = when {
                 assignment.shiftClosed -> "Смена закрыта"
                 assignment.keysAccepted -> "Ключи сданы, ожидайте подтверждения медика и закрытия смены в 1С"
@@ -414,7 +429,8 @@ private fun AssignmentContent(
             },
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold
-        )
+            )
+        }
     }
     if (state.phase != AssignmentPhase.REPLACED && !assignment.shiftClosed) {
         CallDispatcherButton()

@@ -4,6 +4,8 @@ package ru.profstroyservices.armdriver.data.repository
 // `ПринялЗадание` в контракте есть, но в этом проекте исключён — цикл
 // ездки начинается сразу с `ПрибылНаПогрузку`.
 object EventTypes {
+    const val PAUSE_WORK = "ПриостановкаСмены"
+    const val RESUME_WORK = "ВозобновлениеСмены"
     const val OZNAKOMLENIE = "Ознакомление"
     const val NACHALO_SMENY = "НачалоСмены"
     const val PRIBYL_NA_POGRUZKU = "ПрибылНаПогрузку"

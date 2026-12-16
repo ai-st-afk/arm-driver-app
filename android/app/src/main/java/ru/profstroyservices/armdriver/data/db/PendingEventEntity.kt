@@ -42,5 +42,7 @@ data class PendingEventEntity(
     val locationFixTime: String? = null,
     val sendNotBefore: Long? = null,
     val firstAttemptAt: String? = null,
-    val confirmedAt: String? = null
+    val confirmedAt: String? = null,
+    val workIntervalId: String? = null,
+    val workResultVersions: String? = null
 )

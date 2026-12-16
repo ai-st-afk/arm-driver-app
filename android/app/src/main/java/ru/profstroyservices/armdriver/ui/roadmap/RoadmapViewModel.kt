@@ -26,6 +26,7 @@ import ru.profstroyservices.armdriver.data.repository.CapturedPhoto
 import ru.profstroyservices.armdriver.data.repository.DocumentRepository
 import ru.profstroyservices.armdriver.data.repository.EventQueueRepository
 import ru.profstroyservices.armdriver.data.repository.EventTypes
+import ru.profstroyservices.armdriver.data.repository.SendWorkTransition
 import ru.profstroyservices.armdriver.data.repository.QueueRepository
 import ru.profstroyservices.armdriver.data.repository.PhotoKind
 import ru.profstroyservices.armdriver.data.settings.DriverSettingsRepository
@@ -49,7 +50,7 @@ private fun actionFeedbackText(type: String): String = when (type) {
 sealed interface RoadmapUiState {
     data object Loading : RoadmapUiState
     data class Error(val message: String) : RoadmapUiState
-    data class Content(val state: AssignmentState) : RoadmapUiState
+    data class Content(val state: AssignmentState, val otherWork: List<AssignmentState>) : RoadmapUiState
 }
 
 // Подтверждение записанного действия: показываем, что именно зафиксировано и
@@ -69,7 +70,8 @@ class RoadmapViewModel @Inject constructor(
     private val queue: QueueRepository,
     private val settings: DriverSettingsRepository,
     private val updater: AppUpdater,
-    private val diagnostics: DiagnosticJournal
+    private val diagnostics: DiagnosticJournal,
+    private val sendWorkTransition: SendWorkTransition
 ) : ViewModel() {
 
     private val assignmentId: String = checkNotNull(savedStateHandle["assignmentId"])
@@ -79,9 +81,13 @@ class RoadmapViewModel @Inject constructor(
     // Реактивно от Room: новая версия разнарядки (диспетчер снял рейс) или
     // событие с другого экрана видны здесь сразу, без ручной перезагрузки.
     val uiState: StateFlow<RoadmapUiState> =
-        combine(states.observeState(assignmentId), refreshing) { state, refreshing ->
+        combine(states.observeStates(), refreshing) { all, refreshing ->
+            val state = all.firstOrNull { it.id == assignmentId }
             when {
-                state != null -> RoadmapUiState.Content(state)
+                state != null -> RoadmapUiState.Content(state, all.filter {
+                    it.id != state.id && it.hasWorkIntervals && !it.assignment.isReadOnly &&
+                        !it.assignment.shiftClosed && !it.replaced && !it.cancelledByDispatcher
+                })
                 refreshing -> RoadmapUiState.Loading
                 else -> RoadmapUiState.Error("Разнарядка не найдена. Откройте вкладку «Разнарядка».")
             }
@@ -124,6 +130,12 @@ class RoadmapViewModel @Inject constructor(
         return null
     }
 
+    fun onWorkAction() {
+        val occurredAt = OffsetDateTime.now().toString()
+        val state = currentState() ?: return
+        viewModelScope.launch { sendWorkTransition(state.id, state.assignment.version, occurredAt) }
+    }
+
     fun onTripAction(trip: TripDto, type: String) {
         onTripAction(trip.id, type)
     }
@@ -158,7 +170,7 @@ class RoadmapViewModel @Inject constructor(
         val occurredAt = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
         val state = markableState()
         diagnostics.note("trip.failure_action", "assignment_id" to assignmentId, "trip_id" to tripId, "count" to photos.size)
-        val progress = state?.trips?.firstOrNull { it.trip.id == tripId }
+        val progress = state?.trips?.firstOrNull { it.trip.id == tripId && state.belongsToActiveInterval(it.trip) }
         val cleanReason = reason.trim()
         val cleanComment = comment.trim()
         if (progress == null || progress.isResolved || progress.isInactive || cleanReason.isEmpty() || cleanReason.length > 200 ||

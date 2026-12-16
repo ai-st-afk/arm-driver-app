@@ -210,8 +210,14 @@ class DocumentRepositoryTest {
         override suspend fun getAssignment(id: String, driverId: String): AssignmentDto = error("not used")
         override suspend fun registerDevice(request: DeviceRequest): DeviceResponse = error("not used")
         override suspend fun sendEvents(request: EventsRequest): EventsResponse = error("not used")
+        override suspend fun getWorkResult(id: String): ru.profstroyservices.armdriver.data.network.WorkResultDto = error("not used")
         override suspend fun getDriver(id: String): DriverDto = error("not used")
         override suspend fun latestApp(): AppReleaseDto = error("not used")
-        override suspend fun recoveryApp(deviceId: String): retrofit2.Response<AppReleaseDto> = error("not used")
+        override suspend fun reportInstallation(
+            report: ru.profstroyservices.armdriver.data.network.InstallationReport
+        ): Unit = error("not used")
+        override suspend fun getSupportInstallations(
+            authorization: String
+        ): ru.profstroyservices.armdriver.data.network.SupportInstallationsDto = error("not used")
     }
 }

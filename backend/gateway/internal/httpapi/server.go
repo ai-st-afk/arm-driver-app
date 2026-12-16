@@ -64,6 +64,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/mobile/assignments/{id}/xml", s.assignmentByIDXML)
 	mux.HandleFunc("GET /api/mobile/assignments/{id}", s.assignmentByID)
 	mux.HandleFunc("POST /api/mobile/events", s.receiveEvents)
+	mux.HandleFunc("GET /api/mobile/events/{id}/result", s.workEventResult)
 	mux.HandleFunc("POST /api/mobile/documents", s.uploadDocument)
 	mux.HandleFunc("POST /api/mobile/diagnostics", s.receiveDiagnostics)
 	mux.HandleFunc("POST /api/mobile/installation", s.receiveInstallation)
@@ -465,6 +466,9 @@ func (s *Server) listAssignments(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		response := s.mobileAssignmentResponse(assignment)
+		if response.WorkState != "" && !clientSupports(r, "work-intervals") {
+			continue
+		}
 		if response.LoadingTask != nil && !clientSupports(r, "loading-task-view") {
 			continue
 		}
@@ -574,6 +578,10 @@ func (s *Server) assignmentByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response := s.mobileAssignmentResponse(assignment)
+	if response.WorkState != "" && !clientSupports(r, "work-intervals") {
+		writeJSONError(w, http.StatusForbidden, "work_intervals_unsupported", "обновите приложение для работы с разнарядкой")
+		return
+	}
 	if response.LoadingTask != nil && !clientSupports(r, "loading-task-view") {
 		writeJSONError(w, http.StatusForbidden, "unsupported_client", "для задачи погрузки нужно обновить приложение")
 		return

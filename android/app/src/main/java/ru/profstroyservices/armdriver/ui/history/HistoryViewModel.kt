@@ -22,12 +22,16 @@ data class HistoryItemUiState(
     val cancelled: Boolean,
     val error: String?,
     val hasGeoTag: Boolean,
-    val locationFixTime: String?
+    val locationFixTime: String?,
+    val isWorkTransition: Boolean = false,
+    val awaitingWorkVersions: Boolean = false
 )
 
 private val eventTypeLabels = mapOf(
     EventTypes.OZNAKOMLENIE to "Ознакомление",
     EventTypes.NACHALO_SMENY to "Начало смены",
+    EventTypes.PAUSE_WORK to "Приостановка работы",
+    EventTypes.RESUME_WORK to "Возобновление работы",
     EventTypes.PRIBYL_NA_POGRUZKU to "Прибыл на погрузку",
     EventTypes.ZAGRUZILSYA_V_PUT to "Загрузился, в пути",
     EventTypes.PRIBYL_NA_RAZGRUZKU to "Прибыл на разгрузку",
@@ -58,7 +62,9 @@ class HistoryViewModel @Inject constructor(
                     cancelled = event.cancelled,
                     error = event.lastError,
                     hasGeoTag = event.latitude != null && event.longitude != null,
-                    locationFixTime = event.locationFixTime
+                    locationFixTime = event.locationFixTime,
+                    isWorkTransition = event.workIntervalId != null,
+                    awaitingWorkVersions = event.workResultVersions != null
                 )
             }
         }

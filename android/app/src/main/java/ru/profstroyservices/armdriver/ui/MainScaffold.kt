@@ -239,17 +239,25 @@ fun MainScaffold(
                         // возвращаемся к развилке: там новая или пустой экран.
                         val shownId = entry.arguments?.getString("assignmentId")
                         val loaded = current
-                        LaunchedEffect(loaded?.state?.id) {
-                            if (loaded != null && loaded.state?.id != shownId) {
+                        LaunchedEffect(loaded?.state?.id, loaded?.workAssignmentIds, shownId) {
+                            if (loaded != null && shownId !in loaded.workAssignmentIds && loaded.state?.id != shownId) {
                                 navController.navigate(MainRoutes.TRIPS) {
                                     popUpTo(MainRoutes.TRIPS_GRAPH)
                                     launchSingleTop = true
                                 }
                             }
                         }
-                        RoadmapScreen(onOpenAssignment = { id ->
-                            navController.navigate(MainRoutes.assignmentDetail(id)) { launchSingleTop = true }
-                        })
+                        RoadmapScreen(
+                            onOpenAssignment = { id ->
+                                navController.navigate(MainRoutes.assignmentDetail(id)) { launchSingleTop = true }
+                            },
+                            onOpenRoadmap = { id ->
+                                navController.navigate(MainRoutes.roadmap(id)) {
+                                    popUpTo(MainRoutes.TRIPS_GRAPH)
+                                    launchSingleTop = true
+                                }
+                            }
+                        )
                     }
                 }
 

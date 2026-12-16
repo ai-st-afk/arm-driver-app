@@ -24,6 +24,7 @@ import ru.profstroyservices.armdriver.data.repository.AssignmentState
 import ru.profstroyservices.armdriver.data.repository.AssignmentStateRepository
 import ru.profstroyservices.armdriver.data.repository.EventQueueRepository
 import ru.profstroyservices.armdriver.data.repository.EventTypes
+import ru.profstroyservices.armdriver.data.repository.SendWorkTransition
 import ru.profstroyservices.armdriver.data.repository.DRIVER_TIME_ZONE
 import ru.profstroyservices.armdriver.data.repository.QueueRepository
 import ru.profstroyservices.armdriver.data.repository.sameDriverReplacement
@@ -57,7 +58,8 @@ class AssignmentViewModel @Inject constructor(
     private val settings: DriverSettingsRepository,
     private val photoCompletion: AssignmentPhotoCompletion,
     private val updater: AppUpdater,
-    private val diagnostics: DiagnosticJournal
+    private val diagnostics: DiagnosticJournal,
+    private val sendWorkTransition: SendWorkTransition
 ) : ViewModel() {
 
     private val assignmentId: String = checkNotNull(savedStateHandle["assignmentId"])
@@ -102,8 +104,14 @@ class AssignmentViewModel @Inject constructor(
         }
     }
 
+    fun onWorkAction() {
+        val occurredAt = OffsetDateTime.now().toString()
+        val state = (uiState.value as? AssignmentUiState.Content)?.state ?: return
+        viewModelScope.launch { sendWorkTransition(state.id, state.assignment.version, occurredAt) }
+    }
+
     fun onAcknowledge() = send(EventTypes.OZNAKOMLENIE) {
-        it.phase == AssignmentPhase.NEW || it.phase == AssignmentPhase.IN_SHIFT && it.needsReacknowledge
+        it.phase == AssignmentPhase.NEW || (it.phase == AssignmentPhase.IN_SHIFT || it.hasWorkIntervals) && it.needsReacknowledge
     }
 
     fun onStartShift() = send(EventTypes.NACHALO_SMENY) { it.canStartShiftOn(LocalDate.now(DRIVER_TIME_ZONE)) }

@@ -65,6 +65,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ru.profstroyservices.armdriver.data.network.PointDto
 import ru.profstroyservices.armdriver.data.network.TripDto
+import ru.profstroyservices.armdriver.data.repository.WORK_COMPLETE
+import ru.profstroyservices.armdriver.ui.components.WorkIntervalControls
+import ru.profstroyservices.armdriver.ui.components.workStatusLabel
+import ru.profstroyservices.armdriver.ui.components.planLabel
 import ru.profstroyservices.armdriver.data.repository.AssignmentPhase
 import ru.profstroyservices.armdriver.data.repository.AssignmentState
 import ru.profstroyservices.armdriver.data.repository.EventTypes
@@ -116,6 +120,7 @@ private val actionLabels = mapOf(
 @Composable
 fun RoadmapScreen(
     onOpenAssignment: (String) -> Unit,
+    onOpenRoadmap: (String) -> Unit,
     viewModel: RoadmapViewModel = hiltViewModel(),
     photoViewModel: AssignmentPhotoViewModel = hiltViewModel()
 ) {
@@ -221,6 +226,10 @@ fun RoadmapScreen(
                     )
                 } else RoadmapList(
                     state = state.state,
+                    otherWork = state.otherWork,
+                    onOpenRoadmap = onOpenRoadmap,
+                    onWorkAction = viewModel::onWorkAction,
+                    onOpenAssignment = onOpenAssignment,
                     keysPhotoDone = PhotoKind.VEHICLE_KEYS in completedPhotos,
                     photoViewModel = photoViewModel,
                     expandedTripId = expandedTripId,
@@ -368,6 +377,10 @@ private val PhotoSessionSaver = Saver<PhotoSession?, ArrayList<String>>(
 @Composable
 private fun RoadmapList(
     state: AssignmentState,
+    otherWork: List<AssignmentState>,
+    onOpenRoadmap: (String) -> Unit,
+    onWorkAction: () -> Unit,
+    onOpenAssignment: (String) -> Unit,
     keysPhotoDone: Boolean,
     photoViewModel: AssignmentPhotoViewModel,
     expandedTripId: String?,
@@ -377,6 +390,7 @@ private fun RoadmapList(
     onFailure: (String) -> Unit
 ) {
     val banner = when {
+        state.hasWorkIntervals && !state.assignment.shiftClosed && !state.replaced && !state.cancelledByDispatcher && state.assignment.workState != WORK_COMPLETE -> null
         state.phase == AssignmentPhase.REPLACED ->
             "Разнарядка заменена. Рейсы здесь больше не отмечаются. Если вам назначили новую разнарядку, откройте её в списке."
         state.cancelledByDispatcher && state.phase == AssignmentPhase.IN_SHIFT ->
@@ -404,6 +418,8 @@ private fun RoadmapList(
     }
     val lockedHint = when {
         state.canMarkTrips -> null
+        state.workTransitionPending -> "Ожидает подтверждения 1С и обновления разнарядок."
+        state.hasWorkIntervals -> "Отметки доступны в активном рабочем интервале этой машины."
         state.phase == AssignmentPhase.REPLACED -> "Разнарядка заменена — отмечать этапы здесь нельзя."
         state.phase == AssignmentPhase.FINISHED -> "Смена закончена — отмечать этапы больше нельзя."
         state.assignment.shiftStarted && !state.assignment.keysIssued -> "Дождитесь выдачи ключей от новой машины."
@@ -415,6 +431,24 @@ private fun RoadmapList(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        if (state.hasWorkIntervals) {
+            item(key = "work_action") {
+                WorkIntervalControls(state, keysPhotoDone, onWorkAction)
+            }
+            if (!state.assignment.shiftClosed && !state.replaced && !state.cancelledByDispatcher &&
+                (state.phase == AssignmentPhase.NEW || state.needsReacknowledge)) {
+                item(key = "open_assignment") {
+                    TextButton(onClick = { onOpenAssignment(state.id) }) { Text("Открыть разнарядку для ознакомления") }
+                }
+            }
+        }
+        otherWork.forEach { other ->
+            item(key = "other-work-${other.id}") {
+                OutlinedButton(onClick = { onOpenRoadmap(other.id) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("№ ${other.label} · ${other.assignment.vehicle.plate ?: other.assignment.vehicle.name.orEmpty()} · ${workStatusLabel(other).orEmpty()}")
+                }
+            }
+        }
         banner?.let { text ->
             item(key = "banner") {
                 Text(text = text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
@@ -426,28 +460,42 @@ private fun RoadmapList(
                 AssignmentPhotoControls(PhotoKind.VEHICLE_KEYS, viewModel = photoViewModel)
             }
         }
-        if (state.allTripsResolved && keysPhotoDone && !state.assignment.shiftClosed &&
-            state.phase == AssignmentPhase.IN_SHIFT) {
+        if (!state.assignment.shiftClosed && (state.assignment.workState == WORK_COMPLETE ||
+            !state.hasWorkIntervals && state.allTripsResolved && keysPhotoDone && state.phase == AssignmentPhase.IN_SHIFT)) {
             item(key = "vehicle_medic_photo") {
                 AssignmentPhotoControls(PhotoKind.VEHICLE_MEDIC, viewModel = photoViewModel)
             }
         }
-        items(state.trips, key = { it.trip.id }) { progress ->
-            val selectedReturned = progress.returnedAfterFailure && progress.trip.id == expandedTripId
-            TripRow(
-                state = progress,
-                isActive = selectedReturned ||
-                    (progress.trip.id == state.activeTrip?.trip?.id &&
-                        state.trips.none { it.returnedAfterFailure && it.trip.id == expandedTripId && !it.isResolved }),
-                unloadChanged = progress.trip.id in state.changedUnloadTripIds,
-                lockedHint = lockedHint,
-                stageLockedHint = if (!keysPhotoDone) "Сначала сфотографируйте машину с четырёх сторон после выдачи ключей." else null,
-                expanded = progress.trip.id == expandedTripId,
-                onToggle = { onToggle(progress.trip.id) },
-                onAction = { type -> onAction(progress.trip, type) },
-                onStepBack = { onStepBack(progress.trip) },
-                onFailure = { onFailure(progress.trip.id) }
-            )
+        val intervals = state.assignment.workIntervals
+        val groups = state.trips.groupBy { it.trip.workIntervalId?.lowercase() }
+        val ordered = intervals.map { it.id.lowercase() } + groups.keys.filter { id ->
+            intervals.none { it.id.equals(id, ignoreCase = true) }
+        }
+        for (intervalId in ordered) {
+            val interval = intervals.firstOrNull { it.id.equals(intervalId, ignoreCase = true) }
+            if (interval != null) {
+                item(key = "interval-${interval.id}") {
+                    Text(listOf("Интервал", interval.planLabel(), interval.state).filter { it.isNotBlank() }.joinToString(" · "),
+                        style = MaterialTheme.typography.titleSmall)
+                }
+            }
+            items(groups[intervalId].orEmpty(), key = { it.trip.id }) { progress ->
+                val selectedReturned = state.belongsToActiveInterval(progress.trip) && progress.returnedAfterFailure && progress.trip.id == expandedTripId
+                TripRow(
+                    state = progress,
+                    isActive = selectedReturned ||
+                        (progress.trip.id == state.activeTrip?.trip?.id &&
+                            state.trips.none { it.returnedAfterFailure && it.trip.id == expandedTripId && !it.isResolved && state.belongsToActiveInterval(it.trip) }),
+                    unloadChanged = progress.trip.id in state.changedUnloadTripIds,
+                    lockedHint = lockedHint ?: "Этот рейс относится к другому рабочему интервалу".takeUnless { state.belongsToActiveInterval(progress.trip) },
+                    stageLockedHint = if (!keysPhotoDone) "Сначала сфотографируйте машину с четырёх сторон после выдачи ключей." else null,
+                    expanded = progress.trip.id == expandedTripId,
+                    onToggle = { onToggle(progress.trip.id) },
+                    onAction = { type -> onAction(progress.trip, type) },
+                    onStepBack = { onStepBack(progress.trip) },
+                    onFailure = { onFailure(progress.trip.id) }
+                )
+            }
         }
         if (!state.assignment.shiftClosed && state.phase != AssignmentPhase.REPLACED) {
             item(key = "dispatcher") {

@@ -3,15 +3,18 @@ package httpapi
 import "encoding/xml"
 
 type assignmentXML struct {
-	XMLName      xml.Name `xml:"Разнарядка"`
-	ID           string   `xml:"Идентификатор"`
-	Version      int      `xml:"Версия"`
-	Number       string   `xml:"Номер"`
-	DepartureDay string   `xml:"ДатаВыезда"`
-	Status       string   `xml:"Статус"`
-	CancelReason string   `xml:"ПричинаОтмены"`
-	PlanDepart   string   `xml:"ПланВыезда"`
-	PlanReturn   string   `xml:"ПланВозврата"`
+	WorkState     string            `xml:"СостояниеРаботы"`
+	WorkIntervals []workIntervalXML `xml:"ИнтервалыРаботы>Интервал"`
+	WorkAction    *workActionXML    `xml:"ДействиеРаботы"`
+	XMLName       xml.Name          `xml:"Разнарядка"`
+	ID            string            `xml:"Идентификатор"`
+	Version       int               `xml:"Версия"`
+	Number        string            `xml:"Номер"`
+	DepartureDay  string            `xml:"ДатаВыезда"`
+	Status        string            `xml:"Статус"`
+	CancelReason  string            `xml:"ПричинаОтмены"`
+	PlanDepart    string            `xml:"ПланВыезда"`
+	PlanReturn    string            `xml:"ПланВозврата"`
 	// Строка, не bool — по тому же соображению, что и "принято" у событий
 	// (resultXMLToJSON): свой явный разбор без риска, что encoding/xml
 	// откажется парсить, если 1С отдаст регистр/формат не строго "true"/
@@ -34,6 +37,23 @@ type assignmentXML struct {
 	Vehicle           vehicleXML         `xml:"Машина"`
 	Trips             []tripXML          `xml:"Ездки>Ездка"`
 	ShiftTotal        *cargoTotalXML     `xml:"ИтогоЗаСмену"`
+}
+
+type workIntervalXML struct {
+	ID          string `xml:"Идентификатор" json:"id"`
+	State       string `xml:"Состояние" json:"state"`
+	PlanStart   string `xml:"НачалоПлан" json:"plan_start,omitempty"`
+	PlanEnd     string `xml:"ОкончаниеПлан" json:"plan_end,omitempty"`
+	ActualStart string `xml:"НачалоФакт" json:"actual_start,omitempty"`
+	ActualEnd   string `xml:"ОкончаниеФакт" json:"actual_end,omitempty"`
+}
+
+type workActionXML struct {
+	Kind       string `xml:"Вид" json:"kind"`
+	IntervalID string `xml:"ИнтервалРаботы" json:"interval_id,omitempty"`
+	Allowed    bool   `xml:"Разрешено" json:"allowed"`
+	ReasonCode string `xml:"КодПричины" json:"reason_code,omitempty"`
+	Reason     string `xml:"ПричинаОжидания" json:"reason,omitempty"`
 }
 
 type loadingTaskXML struct {
@@ -117,24 +137,25 @@ type contactPhoneXML struct {
 }
 
 type tripXML struct {
-	ID            string           `xml:"Идентификатор" json:"id"`
-	Order         int              `xml:"Порядок" json:"order"`
-	Status        string           `xml:"Статус" json:"status"`
-	CancelReason  string           `xml:"ПричинаОтмены" json:"cancel_reason,omitempty"`
-	Customer      string           `xml:"Заказчик" json:"customer,omitempty"`
-	DriverComment string           `xml:"КомментарийДляВодителя" json:"driver_comment,omitempty"`
-	BasisTripID   string           `xml:"ЕздкаОснование" json:"basis_trip_id,omitempty"`
-	Stages        *tripStagesXML   `xml:"Этапы" json:"stages,omitempty"`
-	CargoRaw      string           `xml:"ГрузВМашине" json:"-"`
-	ReturnRaw     string           `xml:"Возврат" json:"-"`
-	NextStage     *string          `xml:"СледующийЭтап" json:"next_stage,omitempty"`
-	Trailer       trailerXML       `xml:"Прицеп" json:"trailer,omitempty"`
-	LoadPoint     pointXML         `xml:"ПунктПогрузки" json:"load_point"`
-	UnloadPoint   pointXML         `xml:"ПунктРазгрузки" json:"unload_point"`
-	PlanLoad      string           `xml:"ПланПогрузки" json:"plan_load,omitempty"`
-	PlanUnload    string           `xml:"ПланРазгрузки" json:"plan_unload,omitempty"`
-	Cargo         cargoXML         `xml:"Груз" json:"cargo"`
-	Contacts      []tripContactXML `xml:"Контакты>Контакт" json:"contacts,omitempty"`
+	WorkIntervalID string           `xml:"ИнтервалРаботы" json:"work_interval_id,omitempty"`
+	ID             string           `xml:"Идентификатор" json:"id"`
+	Order          int              `xml:"Порядок" json:"order"`
+	Status         string           `xml:"Статус" json:"status"`
+	CancelReason   string           `xml:"ПричинаОтмены" json:"cancel_reason,omitempty"`
+	Customer       string           `xml:"Заказчик" json:"customer,omitempty"`
+	DriverComment  string           `xml:"КомментарийДляВодителя" json:"driver_comment,omitempty"`
+	BasisTripID    string           `xml:"ЕздкаОснование" json:"basis_trip_id,omitempty"`
+	Stages         *tripStagesXML   `xml:"Этапы" json:"stages,omitempty"`
+	CargoRaw       string           `xml:"ГрузВМашине" json:"-"`
+	ReturnRaw      string           `xml:"Возврат" json:"-"`
+	NextStage      *string          `xml:"СледующийЭтап" json:"next_stage,omitempty"`
+	Trailer        trailerXML       `xml:"Прицеп" json:"trailer,omitempty"`
+	LoadPoint      pointXML         `xml:"ПунктПогрузки" json:"load_point"`
+	UnloadPoint    pointXML         `xml:"ПунктРазгрузки" json:"unload_point"`
+	PlanLoad       string           `xml:"ПланПогрузки" json:"plan_load,omitempty"`
+	PlanUnload     string           `xml:"ПланРазгрузки" json:"plan_unload,omitempty"`
+	Cargo          cargoXML         `xml:"Груз" json:"cargo"`
+	Contacts       []tripContactXML `xml:"Контакты>Контакт" json:"contacts,omitempty"`
 }
 
 type tripStagesXML struct {
@@ -157,17 +178,18 @@ type eventsXML struct {
 }
 
 type eventXML struct {
-	ID         string     `xml:"Идентификатор"`
-	Type       string     `xml:"Тип"`
-	DriverID   string     `xml:"Водитель"`
-	Assignment string     `xml:"Разнарядка"`
-	TripID     string     `xml:"Ездка,omitempty"`
-	SlotID     string     `xml:"Слот,omitempty"`
-	Time       string     `xml:"Время"`
-	Comment    string     `xml:"Комментарий"`
-	Reason     string     `xml:"Причина,omitempty"`
-	ReasonCode string     `xml:"КодПричины,omitempty"`
-	GeoTag     *geoTagXML `xml:"Геометка,omitempty"`
+	WorkIntervalID string     `xml:"ИнтервалРаботы,omitempty"`
+	ID             string     `xml:"Идентификатор"`
+	Type           string     `xml:"Тип"`
+	DriverID       string     `xml:"Водитель"`
+	Assignment     string     `xml:"Разнарядка"`
+	TripID         string     `xml:"Ездка,omitempty"`
+	SlotID         string     `xml:"Слот,omitempty"`
+	Time           string     `xml:"Время"`
+	Comment        string     `xml:"Комментарий"`
+	Reason         string     `xml:"Причина,omitempty"`
+	ReasonCode     string     `xml:"КодПричины,omitempty"`
+	GeoTag         *geoTagXML `xml:"Геометка,omitempty"`
 }
 
 // geoTagXML — разовая метка в момент нажатия кнопки (не трекинг маршрута),
@@ -227,20 +249,23 @@ type deviceRequest struct {
 }
 
 type assignmentResponse struct {
-	ID                string          `json:"id"`
-	Version           int             `json:"version"`
-	Number            string          `json:"number,omitempty"`
-	DepartureDay      string          `json:"departure_day"`
-	Status            string          `json:"status"`
-	CancelReason      string          `json:"cancel_reason,omitempty"`
-	Driver            personXML       `json:"driver"`
-	Trainee           *personXML      `json:"trainee,omitempty"`
-	AdditionalDrivers []personXML     `json:"additional_drivers,omitempty"`
-	ViewerRole        string          `json:"viewer_role,omitempty"`
-	LoadingTask       *loadingTaskXML `json:"loading_task,omitempty"`
-	Vehicle           vehicleXML      `json:"vehicle"`
-	PlanDepart        string          `json:"plan_depart,omitempty"`
-	PlanReturn        string          `json:"plan_return,omitempty"`
+	WorkState         string            `json:"work_state,omitempty"`
+	WorkIntervals     []workIntervalXML `json:"work_intervals,omitempty"`
+	WorkAction        *workActionXML    `json:"work_action,omitempty"`
+	ID                string            `json:"id"`
+	Version           int               `json:"version"`
+	Number            string            `json:"number,omitempty"`
+	DepartureDay      string            `json:"departure_day"`
+	Status            string            `json:"status"`
+	CancelReason      string            `json:"cancel_reason,omitempty"`
+	Driver            personXML         `json:"driver"`
+	Trainee           *personXML        `json:"trainee,omitempty"`
+	AdditionalDrivers []personXML       `json:"additional_drivers,omitempty"`
+	ViewerRole        string            `json:"viewer_role,omitempty"`
+	LoadingTask       *loadingTaskXML   `json:"loading_task,omitempty"`
+	Vehicle           vehicleXML        `json:"vehicle"`
+	PlanDepart        string            `json:"plan_depart,omitempty"`
+	PlanReturn        string            `json:"plan_return,omitempty"`
 	// Механик выдал ключи — своим АРМ, отдельно от диспетчера. Без этого
 	// "Начать смену" на телефоне недоступна (см. AGENTS.md).
 	KeysIssued                  bool               `json:"keys_issued"`
@@ -264,17 +289,18 @@ type eventsRequest struct {
 }
 
 type eventRequest struct {
-	ID           string         `json:"id"`
-	Type         string         `json:"type"`
-	DriverID     string         `json:"driver_id"`
-	AssignmentID string         `json:"assignment_id"`
-	TripID       string         `json:"trip_id,omitempty"`
-	SlotID       string         `json:"slot_id,omitempty"`
-	Time         string         `json:"time"`
-	Comment      string         `json:"comment,omitempty"`
-	Reason       string         `json:"reason,omitempty"`
-	ReasonCode   string         `json:"reason_code,omitempty"`
-	GeoTag       *geoTagRequest `json:"geo,omitempty"`
+	WorkIntervalID string         `json:"work_interval_id,omitempty"`
+	ID             string         `json:"id"`
+	Type           string         `json:"type"`
+	DriverID       string         `json:"driver_id"`
+	AssignmentID   string         `json:"assignment_id"`
+	TripID         string         `json:"trip_id,omitempty"`
+	SlotID         string         `json:"slot_id,omitempty"`
+	Time           string         `json:"time"`
+	Comment        string         `json:"comment,omitempty"`
+	Reason         string         `json:"reason,omitempty"`
+	ReasonCode     string         `json:"reason_code,omitempty"`
+	GeoTag         *geoTagRequest `json:"geo,omitempty"`
 }
 
 type geoTagRequest struct {

@@ -37,11 +37,11 @@ interface GatewayApi {
         @Query("assignment_id") assignmentId: String
     ): SupportSnapshotDto
 
-    @Headers("X-Client-Capabilities: trainee-view,loading-task-view,additional-driver-view")
+    @Headers("X-Client-Capabilities: trainee-view,loading-task-view,additional-driver-view,work-intervals")
     @GET("api/mobile/assignments")
     suspend fun getAssignments(@Query("driver_id") driverId: String): AssignmentsListResponse
 
-    @Headers("X-Client-Capabilities: trainee-view,loading-task-view,additional-driver-view")
+    @Headers("X-Client-Capabilities: trainee-view,loading-task-view,additional-driver-view,work-intervals")
     @GET("api/mobile/assignments/{id}")
     suspend fun getAssignment(@Path("id") id: String, @Query("driver_id") driverId: String): AssignmentDto
 
@@ -51,6 +51,9 @@ interface GatewayApi {
 
     @POST("api/mobile/events")
     suspend fun sendEvents(@Body request: EventsRequest): EventsResponse
+
+    @GET("api/mobile/events/{id}/result")
+    suspend fun getWorkResult(@Path("id") id: String): WorkResultDto
 
     @Multipart
     @POST("api/mobile/documents")

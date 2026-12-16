@@ -180,8 +180,16 @@ private fun AssignmentSummaryCard(summary: AssignmentSummary, onClick: () -> Uni
     // Принята, но смена не начата — жёлтый фон, не только бордер у текущей:
     // в списке из нескольких разнарядок такую нужно заметить сразу, не
     // открывая её.
-    val containerColor = if (summary.isPending) statusPendingContainer() else MaterialTheme.colorScheme.surfaceVariant
-    val statusColor = if (summary.isPending) statusPendingColor() else MaterialTheme.colorScheme.onSurfaceVariant
+    val containerColor = when {
+        summary.usesWorkIntervals -> MaterialTheme.colorScheme.secondaryContainer
+        summary.isPending -> statusPendingContainer()
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val statusColor = when {
+        summary.usesWorkIntervals -> MaterialTheme.colorScheme.onSecondaryContainer
+        summary.isPending -> statusPendingColor()
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -194,6 +202,9 @@ private fun AssignmentSummaryCard(summary: AssignmentSummary, onClick: () -> Uni
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(text = if (summary.isLoadingTask) "Погрузка другого ТС" else "Разнарядка № ${summary.label}", style = MaterialTheme.typography.titleMedium)
+            if (summary.usesWorkIntervals) summary.workPlate?.let { plate ->
+                Text(plate, style = MaterialTheme.typography.titleSmall, color = statusColor)
+            }
             Text(
                 text = if (summary.isCurrent) "текущая · ${summary.statusLabel}" else summary.statusLabel,
                 style = MaterialTheme.typography.bodySmall,

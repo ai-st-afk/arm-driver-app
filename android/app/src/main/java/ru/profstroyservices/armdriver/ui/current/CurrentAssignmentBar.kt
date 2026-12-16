@@ -33,7 +33,8 @@ import javax.inject.Inject
 data class CurrentAssignment(
     val state: AssignmentState?,
     val totalAssignments: Int,
-    val newSameDayAssignment: AssignmentState?
+    val newSameDayAssignment: AssignmentState?,
+    val workAssignmentIds: Set<String> = emptySet()
 )
 
 fun currentWithNewAssignment(all: List<AssignmentState>): CurrentAssignment {
@@ -51,7 +52,7 @@ fun currentWithNewAssignment(all: List<AssignmentState>): CurrentAssignment {
                 it.phase == AssignmentPhase.NEW
         }
     }
-    return CurrentAssignment(current, all.size, newSameDay)
+    return CurrentAssignment(current, all.size, newSameDay, all.filter { it.hasWorkIntervals }.map { it.id }.toSet())
 }
 
 @HiltViewModel
@@ -81,8 +82,9 @@ class CurrentAssignmentViewModel @Inject constructor(
 @Composable
 fun CurrentAssignmentBar(state: AssignmentState, modifier: Modifier = Modifier) {
     val inShift = state.phase == AssignmentPhase.IN_SHIFT && !state.cancelledByDispatcher
+    val plate = state.assignment.vehicle.plate?.takeIf { state.hasWorkIntervals }?.let { " · $it" }.orEmpty()
     Text(
-        text = "Разнарядка № ${state.label} — ${statusLabel(state)}",
+        text = "Разнарядка № ${state.label}$plate — ${statusLabel(state)}",
         style = MaterialTheme.typography.bodyMedium,
         fontWeight = FontWeight.SemiBold,
         color = if (inShift) statusActiveColor() else MaterialTheme.colorScheme.onSurfaceVariant,

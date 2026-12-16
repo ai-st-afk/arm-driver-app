@@ -100,7 +100,8 @@ data class TripDto(
     @SerialName("plan_unload") val planUnload: String? = null,
     val cargo: CargoDto = CargoDto(),
     val contacts: List<TripContactDto> = emptyList(),
-    @SerialName("driver_comment") val driverComment: String? = null
+    @SerialName("driver_comment") val driverComment: String? = null,
+    @SerialName("work_interval_id") val workIntervalId: String? = null
 )
 
 @Serializable
@@ -153,7 +154,10 @@ data class AssignmentDto(
     val basis: AssignmentLinkDto? = null,
     @SerialName("loading_task") val loadingTask: LoadingTaskDto? = null,
     val trips: List<TripDto> = emptyList(),
-    @SerialName("shift_total") val shiftTotal: CargoTotalDto? = null
+    @SerialName("shift_total") val shiftTotal: CargoTotalDto? = null,
+    @SerialName("work_state") val workState: String? = null,
+    @SerialName("work_intervals") val workIntervals: List<WorkIntervalDto> = emptyList(),
+    @SerialName("work_action") val workAction: WorkActionDto? = null
 ) {
     val isReadOnly: Boolean get() = viewerRole != "driver"
 }
@@ -189,7 +193,8 @@ data class EventRequest(
     val comment: String = "",
     val reason: String? = null,
     @SerialName("reason_code") val reasonCode: String? = null,
-    val geo: GeoTagRequest? = null
+    val geo: GeoTagRequest? = null,
+    @SerialName("work_interval_id") val workIntervalId: String? = null
 )
 
 // Разовая метка в момент нажатия кнопки — контракт 1С (architecture.md §14,

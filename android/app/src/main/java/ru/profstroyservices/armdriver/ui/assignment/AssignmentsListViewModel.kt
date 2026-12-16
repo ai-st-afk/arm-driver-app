@@ -31,7 +31,9 @@ data class AssignmentSummary(
     val tripsSummary: String?,
     val isLoadingTask: Boolean = false,
     val loadingSlotId: String? = null,
-    val loadingPlate: String? = null
+    val loadingPlate: String? = null,
+    val workPlate: String? = null,
+    val usesWorkIntervals: Boolean = false
 )
 
 // При замене экипажа 1С присылает новую разнарядку рядом со старой.
@@ -107,7 +109,9 @@ fun assignmentsListState(all: List<AssignmentState>): AssignmentsListUiState.Loa
                     ?: tripsSummary(state.trips.map { it.trip }),
                 isLoadingTask = state.assignment.loadingTask != null,
                 loadingSlotId = state.assignment.loadingTask?.slotId,
-                loadingPlate = state.assignment.vehicle.plate
+                loadingPlate = state.assignment.vehicle.plate,
+                workPlate = state.assignment.vehicle.plate ?: state.assignment.vehicle.name,
+                usesWorkIntervals = state.hasWorkIntervals
             )
         },
         current = current

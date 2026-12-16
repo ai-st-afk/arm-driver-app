@@ -140,6 +140,9 @@ internal fun updatedAssignment(
         shiftStartedAt = assignment.shiftStartedAt,
         replacement = assignment.replacement,
         basis = assignment.basis,
+        workState = assignment.workState,
+        workAction = assignment.workAction,
+        workIntervals = assignment.workIntervals,
         // Признаки смены и ссылки замены задаёт 1С: сами по себе они не
         // меняют маршрут и не требуют нового ознакомления.
         trips = old.trips.map { prior ->

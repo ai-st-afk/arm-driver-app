@@ -67,7 +67,11 @@ data class AssignmentState(
     val hasTripsCancelledByDispatcher: Boolean = false,
     // Когда данные последний раз реально пришли с шлюза — «Обновлено в HH:MM».
     val updatedAt: Long? = null,
-    val loadingAction: PendingEventEntity? = null
+    val loadingAction: PendingEventEntity? = null,
+    val workTransitionPending: Boolean = false,
+    val workTransitionError: String? = null,
+    val otherActiveWork: Boolean = false,
+    val conflictingActiveWork: Boolean = false
 ) {
     val id: String get() = assignment.id
     val label: String get() = assignment.number ?: assignment.id
@@ -77,21 +81,30 @@ data class AssignmentState(
     val allTripsResolved: Boolean get() = cancelledByDispatcher || trips.all { it.isResolved }
     // Вернувшаяся после Срыва ездка не выдёргивает водителя из следующей:
     // её можно выбрать вручную, либо она откроется, когда остальные завершены.
-    val activeTrip: TripProgress? get() = if (cancelledByDispatcher || replaced) null else
-        trips.firstOrNull { !it.isResolved && !it.returnedAfterFailure }
-            ?: trips.firstOrNull { !it.isResolved }
+    val hasWorkIntervals: Boolean get() = assignment.workState != null
+    val activeWorkIntervalId: String? get() = assignment.workIntervals.singleOrNull { it.state == WORK_ACTIVE }?.id
+    fun belongsToActiveInterval(trip: TripDto): Boolean = !hasWorkIntervals ||
+        (activeWorkIntervalId != null && activeWorkIntervalId.equals(trip.workIntervalId, ignoreCase = true))
+    val activeTrip: TripProgress? get() {
+        if (cancelledByDispatcher || replaced) return null
+        val available = trips.filter { !it.isResolved && belongsToActiveInterval(it.trip) }
+        return available.firstOrNull { !it.returnedAfterFailure } ?: available.firstOrNull()
+    }
     val canMarkTrips: Boolean get() = assignment.loadingTask == null && !assignment.isReadOnly && phase == AssignmentPhase.IN_SHIFT && !cancelledByDispatcher &&
-        (!assignment.shiftStarted || assignment.keysIssued)
+        (!assignment.shiftStarted || assignment.keysIssued) &&
+        (!hasWorkIntervals || assignment.keysIssued && activeWorkIntervalId != null) &&
+        !conflictingActiveWork && !workTransitionPending
     fun canMarkTripStep(tripId: String, type: String): Boolean {
         if (!canMarkTrips) return false
         val progress = trips.firstOrNull { it.trip.id == tripId } ?: return false
-        return !progress.isResolved &&
+        return !progress.isResolved && belongsToActiveInterval(progress.trip) &&
             (progress.trip.id == activeTrip?.trip?.id || progress.returnedAfterFailure) &&
             progress.nextAction == type
     }
     // Механик ещё не выдал ключи своим АРМ — "Начать смену" недоступна,
     // даже если разнарядка принята (нововведение 2026-10-13).
-    val canStartShift: Boolean get() = assignment.loadingTask == null && !assignment.isReadOnly && phase == AssignmentPhase.ACCEPTED && assignment.keysIssued
+    val canStartShift: Boolean get() = assignment.loadingTask == null && !assignment.isReadOnly && phase == AssignmentPhase.ACCEPTED && assignment.keysIssued &&
+        !hasWorkIntervals && !workTransitionPending && !conflictingActiveWork
     fun canStartShiftOn(today: LocalDate): Boolean = canStartShift &&
         runCatching { LocalDate.parse(assignment.departureDay) }.getOrNull() == today
 }
@@ -130,10 +143,10 @@ fun assignmentState(
                     event.type == EventTypes.PRIBYL_NA_RAZGRUZKU && event.time <= previousFailure.time)
             }
             val serverDone = buildSet {
-                trip.stages?.arrivedLoad?.let { add(EventTypes.PRIBYL_NA_POGRUZKU) }
-                trip.stages?.loaded?.let { add(EventTypes.ZAGRUZILSYA_V_PUT) }
-                trip.stages?.arrivedUnload?.let { add(EventTypes.PRIBYL_NA_RAZGRUZKU) }
-                trip.stages?.unloaded?.let { add(EventTypes.RAZGRUZILSYA) }
+                trip.stages?.arrivedLoad?.takeIf { it.isNotBlank() }?.let { add(EventTypes.PRIBYL_NA_POGRUZKU) }
+                trip.stages?.loaded?.takeIf { it.isNotBlank() }?.let { add(EventTypes.ZAGRUZILSYA_V_PUT) }
+                trip.stages?.arrivedUnload?.takeIf { it.isNotBlank() }?.let { add(EventTypes.PRIBYL_NA_RAZGRUZKU) }
+                trip.stages?.unloaded?.takeIf { it.isNotBlank() }?.let { add(EventTypes.RAZGRUZILSYA) }
             }
             TripProgress(
                 trip, effectiveEvents.map { it.type }.toSet() + serverDone,
@@ -145,6 +158,11 @@ fun assignmentState(
     val phase = when {
         replaced -> AssignmentPhase.REPLACED
         assignment.shiftClosed -> AssignmentPhase.FINISHED
+        assignment.workState == WORK_COMPLETE -> AssignmentPhase.FINISHED
+        assignment.workState == WORK_ACTIVE -> AssignmentPhase.IN_SHIFT
+        cancelled && assignment.workState != null -> AssignmentPhase.CANCELLED
+        assignment.workState == WORK_PAUSED -> AssignmentPhase.ACCEPTED
+        assignment.workState != null -> if (ackCurrent) AssignmentPhase.ACCEPTED else AssignmentPhase.NEW
         has(EventTypes.OKONCHANIE_SMENY) -> AssignmentPhase.FINISHED
         assignment.shiftStarted || has(EventTypes.NACHALO_SMENY) -> AssignmentPhase.IN_SHIFT
         cancelled -> AssignmentPhase.CANCELLED
@@ -200,6 +218,8 @@ fun currentAssignment(states: List<AssignmentState>): AssignmentState? {
         ?: inShift
         .maxWithOrNull(compareBy({ it.shiftStartedAt ?: OffsetDateTime.MIN }, { it.id }))
         ?: linkedReplacement.singleOrNull()
+        ?: work.filter { it.assignment.workState == WORK_PAUSED && it.phase == AssignmentPhase.ACCEPTED }
+            .maxWithOrNull(compareBy({ it.assignment.departureDay }, { it.id }))
         ?: work.filter { it.phase == AssignmentPhase.FINISHED && !it.assignment.shiftClosed }
             .maxWithOrNull(compareBy({ it.assignment.departureDay }, { it.id }))
         ?: work

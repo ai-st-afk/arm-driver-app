@@ -84,6 +84,11 @@ private fun HistoryRow(item: HistoryItemUiState) {
             Text(
                 text = when {
                     item.cancelled -> "отменено водителем"
+                    item.error != null -> "отклонено 1С"
+                    item.awaitingWorkVersions -> "1С применила действие, ожидаются разнарядки"
+                    item.isWorkTransition && item.confirmedAt != null ->
+                        "1С применила действие ${formatEventDateTime(item.confirmedAt)}"
+                    item.isWorkTransition && item.sent -> "ожидает подтверждения 1С"
                     item.confirmedAt != null -> "1С подтвердила приём ${formatEventDateTime(item.confirmedAt)}"
                     item.sent -> "принято 1С"
                     else -> "в очереди"

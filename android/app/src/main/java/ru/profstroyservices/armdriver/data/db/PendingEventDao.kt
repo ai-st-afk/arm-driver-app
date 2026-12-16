@@ -12,6 +12,27 @@ interface PendingEventDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(event: PendingEventEntity)
 
+    @Query("""
+        SELECT * FROM pending_events WHERE driverId = :driverId AND workIntervalId IS NOT NULL
+        AND cancelled = 0 AND lastError IS NULL
+        AND (sent = 0 OR confirmedAt IS NULL OR workResultVersions IS NOT NULL)
+        ORDER BY time
+    """)
+    suspend fun getPendingWork(driverId: String): List<PendingEventEntity>
+
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM pending_events
+            WHERE assignmentId = :assignmentId AND type = :type AND workIntervalId = :intervalId
+            AND assignmentVersion = :version AND cancelled = 0 AND lastError IS NULL)
+    """)
+    suspend fun existsWorkAction(assignmentId: String, type: String, intervalId: String, version: Int): Boolean
+
+    @Query("UPDATE pending_events SET confirmedAt = :confirmedAt, workResultVersions = :versions WHERE id = :id")
+    suspend fun markWorkApplied(id: String, confirmedAt: String, versions: String)
+
+    @Query("UPDATE pending_events SET workResultVersions = NULL WHERE id = :id")
+    suspend fun markWorkSynchronized(id: String)
+
     @Query("SELECT * FROM pending_events ORDER BY time")
     fun observeAll(): Flow<List<PendingEventEntity>>
 
@@ -19,7 +40,7 @@ interface PendingEventDao {
     @Query("SELECT * FROM pending_events WHERE sent = 0 AND cancelled = 0 AND lastError IS NULL ORDER BY time")
     suspend fun getUnsent(): List<PendingEventEntity>
 
-    @Query("UPDATE pending_events SET lastError = NULL WHERE sent = 0 AND cancelled = 0 AND lastError IS NOT NULL")
+    @Query("UPDATE pending_events SET lastError = NULL WHERE sent = 0 AND cancelled = 0 AND lastError IS NOT NULL AND workIntervalId IS NULL")
     suspend fun resetRejections()
 
     @Query("DELETE FROM pending_events WHERE id = :id")
