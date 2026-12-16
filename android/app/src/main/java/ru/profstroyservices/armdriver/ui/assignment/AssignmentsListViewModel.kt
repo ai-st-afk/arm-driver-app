@@ -78,17 +78,20 @@ class AssignmentsListViewModel @Inject constructor(
 // по образцу currentAssignment() в AssignmentState.kt.
 fun assignmentsListState(all: List<AssignmentState>): AssignmentsListUiState.Loaded {
     val current = currentAssignment(all)
-    // Текущая смена всегда первая: завтрашняя разнарядка может прийти прямо
-    // во время работы и не должна визуально вытеснить активный маршрут.
-    // Остальные — новые дни выезда сверху, внутри дня более живая фаза выше.
+    // У рабочих интервалов день текущей разнарядки виден первым даже до старта.
+    // Номер и GUID удерживают порядок при получении новых версий.
+    val currentWorkDay = current?.takeIf { it.hasWorkIntervals }?.assignment?.departureDay
     val ordered = all.sortedWith(
         compareBy<AssignmentState> { it.phase != AssignmentPhase.IN_SHIFT || it.assignment.loadingTask != null }
+            .thenBy { it.assignment.departureDay != currentWorkDay }
             .thenByDescending { it.assignment.departureDay }
             .thenByDescending { it.assignment.loadingTask != null }
             .thenBy { it.assignment.loadingTask?.slotId ?: "" }
             .thenByDescending { it.assignment.loadingTask?.attemptNumber ?: 0 }
             .thenBy { it.id != current?.id }
             .thenBy { phaseOrder(it.phase) }
+            .thenBy { it.label }
+            .thenBy { it.id }
     )
     return AssignmentsListUiState.Loaded(
         assignments = ordered.map { state ->

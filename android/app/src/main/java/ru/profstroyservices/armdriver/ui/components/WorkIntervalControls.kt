@@ -64,7 +64,7 @@ fun WorkIntervalControls(
                 state.assignment.workIntervals.forEach { interval ->
                     val plan = interval.planLabel()
                     Text(listOf(plan, interval.state).filter { it.isNotBlank() }.joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall)
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
                 }
             }
             if (transition != null && !state.workTransitionPending) {
@@ -72,7 +72,7 @@ fun WorkIntervalControls(
                 Button(onClick = onAction, enabled = transition.blockedReason == null && !photoBlock,
                     modifier = Modifier.fillMaxWidth()) { Text(transition.title) }
                 val reason = transition.blockedReason ?: "Сначала сфотографируйте машину с четырёх сторон".takeIf { photoBlock }
-                reason?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer) }
             }
             if (state.workTransitionPending) Text("Ожидает подтверждения 1С и обновления разнарядок")
             state.workTransitionError?.takeUnless { state.workTransitionPending }?.let {

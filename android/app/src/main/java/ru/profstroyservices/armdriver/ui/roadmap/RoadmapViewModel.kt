@@ -86,8 +86,9 @@ class RoadmapViewModel @Inject constructor(
             when {
                 state != null -> RoadmapUiState.Content(state, all.filter {
                     it.id != state.id && it.hasWorkIntervals && !it.assignment.isReadOnly &&
+                        it.assignment.departureDay == state.assignment.departureDay &&
                         !it.assignment.shiftClosed && !it.replaced && !it.cancelledByDispatcher
-                })
+                }.sortedWith(compareBy({ it.label }, { it.id })))
                 refreshing -> RoadmapUiState.Loading
                 else -> RoadmapUiState.Error("Разнарядка не найдена. Откройте вкладку «Разнарядка».")
             }

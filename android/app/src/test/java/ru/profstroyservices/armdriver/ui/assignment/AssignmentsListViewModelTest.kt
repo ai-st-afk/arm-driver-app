@@ -12,6 +12,7 @@ import ru.profstroyservices.armdriver.data.network.PointDto
 import ru.profstroyservices.armdriver.data.network.TripDto
 import ru.profstroyservices.armdriver.data.network.VehicleDto
 import ru.profstroyservices.armdriver.data.repository.EventTypes
+import ru.profstroyservices.armdriver.data.repository.WORK_WAITING
 import ru.profstroyservices.armdriver.data.repository.assignmentState
 import java.time.LocalDate
 
@@ -134,6 +135,18 @@ class AssignmentsListViewModelTest {
         val ids = assignmentsListState(listOf(tomorrow, current)).assignments.map { it.id }
 
         assertEquals(listOf("A", "B"), ids)
+    }
+
+    @Test
+    fun `current work day is first and assignment updates do not swap tomorrow cards`() {
+        fun work(id: String, day: String) =
+            assignmentState(assignment(id, day = day).copy(workState = WORK_WAITING), emptyList())
+        val today = work("137", "2026-12-16")
+        val tomorrowA = work("135", "2026-12-17")
+        val tomorrowB = work("136", "2026-12-17")
+        val expected = listOf("137", "135", "136")
+        assertEquals(expected, assignmentsListState(listOf(tomorrowA, today, tomorrowB)).assignments.map { it.id })
+        assertEquals(expected, assignmentsListState(listOf(tomorrowB, today, tomorrowA)).assignments.map { it.id })
     }
 
     @Test

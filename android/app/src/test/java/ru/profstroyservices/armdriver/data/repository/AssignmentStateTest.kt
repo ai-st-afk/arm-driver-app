@@ -196,6 +196,15 @@ class AssignmentStateTest {
     }
 
     @Test
+    fun versionOrPhotoReceiptAloneDoesNotTriggerAnotherAcknowledgement() {
+        val issued = assignment("A", version = 247, keysIssued = true)
+            .copy(workState = WORK_WAITING, keysIssuedAt = "2026-09-22T07:00:00+03:00")
+        val afterAck = issued.copy(version = 248)
+        assertFalse(isTrivialKeysVersionBump(issued, afterAck))
+        assertFalse(isTrivialKeysVersionBump(issued, afterAck.copy(vehicleKeysPhotosConfirmed = true)))
+    }
+
+    @Test
     fun routeChangeAlongsideVersionBumpIsNotTrivial() {
         val old = assignment("A", version = 1, keysIssued = false)
         val new = assignment("A", version = 2, keysIssued = true, trips = listOf(trip("A-t1", 1), trip("A-t3", 3)))
