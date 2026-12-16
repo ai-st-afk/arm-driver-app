@@ -190,6 +190,9 @@ private fun AssignmentSummaryCard(summary: AssignmentSummary, onClick: () -> Uni
         summary.isPending -> statusPendingColor()
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
+    val assignmentNumber = "Разнарядка № ${summary.label}"
+    val vehicle = summary.vehicleLabel?.takeUnless { summary.isLoadingTask }
+    val heading = if (summary.isLoadingTask) "Погрузка другого ТС" else vehicle ?: assignmentNumber
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -201,23 +204,24 @@ private fun AssignmentSummaryCard(summary: AssignmentSummary, onClick: () -> Uni
         border = if (summary.isCurrent) BorderStroke(2.dp, statusActiveColor()) else null
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(text = if (summary.isLoadingTask) "Погрузка другого ТС" else "Разнарядка № ${summary.label}", style = MaterialTheme.typography.titleMedium)
-            if (summary.usesWorkIntervals) summary.workPlate?.let { plate ->
-                Text(plate, style = MaterialTheme.typography.titleSmall, color = statusColor)
-            }
-            summary.plannedWork?.let { schedule ->
-                Text("План работы · $schedule", style = MaterialTheme.typography.bodyMedium,
-                    color = statusColor, fontWeight = FontWeight.SemiBold)
-            }
+            Text(heading, style = if (vehicle != null) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium)
             Text(
                 text = if (summary.isCurrent) "текущая · ${summary.statusLabel}" else summary.statusLabel,
                 style = MaterialTheme.typography.bodySmall,
                 color = statusColor
             )
+            if (vehicle != null) {
+                Text(assignmentNumber, style = MaterialTheme.typography.bodyMedium)
+            }
+            summary.plannedWork?.let { schedule ->
+                Text("План работы · $schedule", style = MaterialTheme.typography.bodyMedium,
+                    color = statusColor, fontWeight = FontWeight.SemiBold)
+            }
             if (summary.tripsSummary != null) {
                 Text(
                     text = summary.tripsSummary,
                     style = MaterialTheme.typography.bodySmall,
+                    color = if (summary.usesWorkIntervals) statusColor else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )

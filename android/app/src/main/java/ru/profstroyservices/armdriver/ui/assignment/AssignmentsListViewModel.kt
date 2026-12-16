@@ -14,6 +14,7 @@ import ru.profstroyservices.armdriver.data.repository.AssignmentPhase
 import ru.profstroyservices.armdriver.data.repository.AssignmentState
 import ru.profstroyservices.armdriver.data.repository.AssignmentStateRepository
 import ru.profstroyservices.armdriver.data.repository.currentAssignment
+import ru.profstroyservices.armdriver.ui.components.firstNotBlank
 import ru.profstroyservices.armdriver.ui.components.formatPlanWindow
 import ru.profstroyservices.armdriver.ui.components.tripsSummary
 import javax.inject.Inject
@@ -33,7 +34,7 @@ data class AssignmentSummary(
     val isLoadingTask: Boolean = false,
     val loadingSlotId: String? = null,
     val loadingPlate: String? = null,
-    val workPlate: String? = null,
+    val vehicleLabel: String? = null,
     val usesWorkIntervals: Boolean = false,
     val plannedWork: String? = null
 )
@@ -119,7 +120,7 @@ fun assignmentsListState(all: List<AssignmentState>): AssignmentsListUiState.Loa
                 isLoadingTask = state.assignment.loadingTask != null,
                 loadingSlotId = state.assignment.loadingTask?.slotId,
                 loadingPlate = state.assignment.vehicle.plate,
-                workPlate = state.assignment.vehicle.plate ?: state.assignment.vehicle.name,
+                vehicleLabel = firstNotBlank(assignment.vehicle.plate, assignment.vehicle.name),
                 usesWorkIntervals = state.hasWorkIntervals,
                 plannedWork = if (assignment.loadingTask != null) null else
                     intervals.takeIf { it.isNotEmpty() }?.joinToString(" · ")

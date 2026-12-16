@@ -189,7 +189,7 @@ private fun StatusBadge(state: AssignmentState) {
 fun statusLabel(state: AssignmentState): String = workStatusLabel(state) ?: when (state.phase) {
     AssignmentPhase.NEW -> if (state.needsReacknowledge) "изменена" else "не принята"
     AssignmentPhase.ACCEPTED -> "принята"
-    AssignmentPhase.IN_SHIFT -> if (state.cancelledByDispatcher) "отменена диспетчером" else "смена идёт"
+    AssignmentPhase.IN_SHIFT -> if (state.cancelledByDispatcher) "отменена диспетчером" else "в работе"
     AssignmentPhase.REPLACED -> "заменена"
     AssignmentPhase.FINISHED -> if (state.assignment.shiftClosed) "смена закрыта" else "сдача смены"
     AssignmentPhase.CANCELLED -> "отменена диспетчером"

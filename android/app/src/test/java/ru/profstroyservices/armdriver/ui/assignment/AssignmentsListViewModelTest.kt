@@ -96,13 +96,15 @@ class AssignmentsListViewModelTest {
     @Test
     fun `in shift assignment is not pending`() {
         val state = assignmentState(
-            assignment("A"),
+            assignment("A").copy(vehicle = VehicleDto(id = "vehicle", name = "КАМАЗ", plate = "А660ХХ43")),
             listOf(event("A", EventTypes.OZNAKOMLENIE), event("A", EventTypes.NACHALO_SMENY))
         )
 
         val summary = assignmentsListState(listOf(state)).assignments.single()
 
         assertEquals(false, summary.isPending)
+        assertEquals("А660ХХ43", summary.vehicleLabel)
+        assertEquals("в работе", summary.statusLabel)
     }
 
     @Test
