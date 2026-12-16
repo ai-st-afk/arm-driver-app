@@ -56,6 +56,7 @@ import ru.profstroyservices.armdriver.ui.components.DriverTripComment
 import ru.profstroyservices.armdriver.ui.components.LabeledField
 import ru.profstroyservices.armdriver.ui.components.TripContacts
 import ru.profstroyservices.armdriver.ui.components.formatDepartureDate
+import ru.profstroyservices.armdriver.ui.components.formatPlanWindow
 import ru.profstroyservices.armdriver.ui.components.formatTime
 import ru.profstroyservices.armdriver.ui.components.pointLabel
 import ru.profstroyservices.armdriver.ui.components.pointShortLabel
@@ -232,6 +233,11 @@ private fun AssignmentContent(
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         LabeledField(label = "Дата выезда", value = departureDate)
+        if (!state.hasWorkIntervals) {
+            formatPlanWindow(assignment.planDepart, assignment.planReturn, assignment.departureDay)?.let { schedule ->
+                LabeledField(label = "План работы", value = schedule)
+            }
+        }
         LabeledField(label = "Водитель", value = assignment.driver.name ?: assignment.driver.id)
         LabeledField(
             label = "Машина",

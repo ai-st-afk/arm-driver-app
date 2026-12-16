@@ -11,6 +11,7 @@ import ru.profstroyservices.armdriver.data.network.PersonDto
 import ru.profstroyservices.armdriver.data.network.PointDto
 import ru.profstroyservices.armdriver.data.network.TripDto
 import ru.profstroyservices.armdriver.data.network.VehicleDto
+import ru.profstroyservices.armdriver.data.network.WorkIntervalDto
 import ru.profstroyservices.armdriver.data.repository.EventTypes
 import ru.profstroyservices.armdriver.data.repository.WORK_WAITING
 import ru.profstroyservices.armdriver.data.repository.assignmentState
@@ -147,6 +148,33 @@ class AssignmentsListViewModelTest {
         val expected = listOf("137", "135", "136")
         assertEquals(expected, assignmentsListState(listOf(tomorrowA, today, tomorrowB)).assignments.map { it.id })
         assertEquals(expected, assignmentsListState(listOf(tomorrowB, today, tomorrowA)).assignments.map { it.id })
+    }
+
+    @Test
+    fun `summary shows each planned work interval instead of hiding the break`() {
+        val split = assignment("139", day = "2026-12-16").copy(
+            workState = WORK_WAITING,
+            planDepart = "2026-12-16T07:00:00+03:00",
+            planReturn = "2026-12-16T19:45:00+03:00",
+            workIntervals = listOf(
+                WorkIntervalDto("morning", "Запланирован", "2026-12-16T07:00:00+03:00", "2026-12-16T07:45:00+03:00"),
+                WorkIntervalDto("evening", "Запланирован", "2026-12-16T19:00:00+03:00", "2026-12-16T19:45:00+03:00")
+            )
+        )
+        val summary = assignmentsListState(listOf(assignmentState(split, emptyList()))).assignments.single()
+        assertEquals("07:00–07:45 · 19:00–19:45", summary.plannedWork)
+    }
+
+    @Test
+    fun `summary labels overnight return and only shows times received from 1C`() {
+        val planned = assignment("A", day = "2026-12-16").copy(
+            planDepart = "2026-12-16T19:00:00+00:00",
+            planReturn = "2026-12-17T02:00:00+03:00"
+        )
+        fun summary(dto: AssignmentDto) = assignmentsListState(listOf(assignmentState(dto, emptyList()))).assignments.single()
+        assertEquals("22:00–17.12 02:00", summary(planned).plannedWork)
+        assertEquals("с 22:00", summary(planned.copy(planReturn = "")).plannedWork)
+        assertEquals(null, summary(planned.copy(planDepart = null, planReturn = null)).plannedWork)
     }
 
     @Test

@@ -62,8 +62,8 @@ fun WorkIntervalControls(
             Text(status.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodyMedium)
             if (showSchedule) {
                 state.assignment.workIntervals.forEach { interval ->
-                    val plan = interval.planLabel()
-                    Text(listOf(plan, interval.state).filter { it.isNotBlank() }.joinToString(" · "),
+                    val plan = formatPlanWindow(interval.planStart, interval.planEnd, state.assignment.departureDay)
+                    Text(listOfNotNull(plan?.let { "План · $it" }, interval.state).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
                 }
             }

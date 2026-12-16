@@ -14,6 +14,7 @@ import ru.profstroyservices.armdriver.data.repository.AssignmentPhase
 import ru.profstroyservices.armdriver.data.repository.AssignmentState
 import ru.profstroyservices.armdriver.data.repository.AssignmentStateRepository
 import ru.profstroyservices.armdriver.data.repository.currentAssignment
+import ru.profstroyservices.armdriver.ui.components.formatPlanWindow
 import ru.profstroyservices.armdriver.ui.components.tripsSummary
 import javax.inject.Inject
 
@@ -33,7 +34,8 @@ data class AssignmentSummary(
     val loadingSlotId: String? = null,
     val loadingPlate: String? = null,
     val workPlate: String? = null,
-    val usesWorkIntervals: Boolean = false
+    val usesWorkIntervals: Boolean = false,
+    val plannedWork: String? = null
 )
 
 // При замене экипажа 1С присылает новую разнарядку рядом со старой.
@@ -95,6 +97,10 @@ fun assignmentsListState(all: List<AssignmentState>): AssignmentsListUiState.Loa
     )
     return AssignmentsListUiState.Loaded(
         assignments = ordered.map { state ->
+            val assignment = state.assignment
+            val intervals = assignment.workIntervals.mapNotNull {
+                formatPlanWindow(it.planStart, it.planEnd, assignment.departureDay)
+            }
             AssignmentSummary(
                 id = state.id,
                 label = state.label,
@@ -114,7 +120,10 @@ fun assignmentsListState(all: List<AssignmentState>): AssignmentsListUiState.Loa
                 loadingSlotId = state.assignment.loadingTask?.slotId,
                 loadingPlate = state.assignment.vehicle.plate,
                 workPlate = state.assignment.vehicle.plate ?: state.assignment.vehicle.name,
-                usesWorkIntervals = state.hasWorkIntervals
+                usesWorkIntervals = state.hasWorkIntervals,
+                plannedWork = if (assignment.loadingTask != null) null else
+                    intervals.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+                        ?: formatPlanWindow(assignment.planDepart, assignment.planReturn, assignment.departureDay)
             )
         },
         current = current

@@ -2,14 +2,17 @@ package ru.profstroyservices.armdriver.ui.components
 
 import ru.profstroyservices.armdriver.data.network.PointDto
 import ru.profstroyservices.armdriver.data.network.TripDto
+import ru.profstroyservices.armdriver.data.repository.DRIVER_TIME_ZONE
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 private val dateFormatter = DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))
 private val departureDateFormatter = DateTimeFormatter.ofPattern("dd.MM.uuuu", Locale.ROOT)
+private val shortDateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM HH:mm", Locale.ROOT)
 
 // 1С присылает легально пустые элементы (`<Наименование/>`, `<Адрес/>`) —
 // в боевой разнарядке так пришла разгрузка целиком. Пустая строка это не
@@ -28,6 +31,24 @@ fun pointShortLabel(point: PointDto): String =
 fun formatTime(iso: String?): String? {
     if (iso.isNullOrBlank()) return null
     return runCatching { OffsetDateTime.parse(iso).format(timeFormatter) }.getOrNull()
+}
+
+fun formatPlanWindow(start: String?, end: String?, departureDay: String): String? {
+    fun parse(iso: String?): ZonedDateTime? = iso?.takeIf { it.isNotBlank() }?.let {
+        runCatching { OffsetDateTime.parse(it).atZoneSameInstant(DRIVER_TIME_ZONE) }.getOrNull()
+    }
+    val day = runCatching { LocalDate.parse(departureDay) }.getOrNull()
+    fun label(value: ZonedDateTime?): String? = value?.let {
+        it.format(if (it.toLocalDate() == day) timeFormatter else shortDateTimeFormatter)
+    }
+    val from = label(parse(start))
+    val until = label(parse(end))
+    return when {
+        from != null && until != null -> "$from–$until"
+        from != null -> "с $from"
+        until != null -> "до $until"
+        else -> null
+    }
 }
 
 // В истории водитель видел сырое `2026-09-21T07:34:12+03:00`. Ему нужно

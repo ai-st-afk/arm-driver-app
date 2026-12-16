@@ -205,6 +205,10 @@ private fun AssignmentSummaryCard(summary: AssignmentSummary, onClick: () -> Uni
             if (summary.usesWorkIntervals) summary.workPlate?.let { plate ->
                 Text(plate, style = MaterialTheme.typography.titleSmall, color = statusColor)
             }
+            summary.plannedWork?.let { schedule ->
+                Text("План работы · $schedule", style = MaterialTheme.typography.bodyMedium,
+                    color = statusColor, fontWeight = FontWeight.SemiBold)
+            }
             Text(
                 text = if (summary.isCurrent) "текущая · ${summary.statusLabel}" else summary.statusLabel,
                 style = MaterialTheme.typography.bodySmall,
