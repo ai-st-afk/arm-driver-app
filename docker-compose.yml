@@ -33,7 +33,7 @@ services:
       - ./releases-isolated:/app/releases-isolated:ro
 
   gateway-prod:
-    image: arm-driver-app-gateway-prod:driver-comment-v75
+    image: arm-driver-app-gateway-prod:work-intervals-v83
     logging:
       driver: json-file
       options:
