@@ -249,20 +249,19 @@ fun RoadmapScreen(
         }
     }
 
-    val reackState = content?.takeIf {
-        it.needsReacknowledge && it.assignment.version != dismissedReackVersion &&
-            !photoInProgress && failureDraft == null
+    val reackVersion = content?.reacknowledgeVersion?.takeIf {
+        it != dismissedReackVersion && !photoInProgress && failureDraft == null
     }
-    if (reackState != null) {
+    if (content != null && reackVersion != null) {
         AlertDialog(
-            onDismissRequest = { dismissedReackVersion = reackState.assignment.version },
+            onDismissRequest = { dismissedReackVersion = reackVersion },
             title = { Text("Маршрут изменён") },
             text = { Text("Проверьте новый маршрут и нажмите «Ознакомлен» на вкладке «Разнарядка». Уже отмеченные этапы сохранятся.") },
             confirmButton = {
                 Button(
                     onClick = {
-                        dismissedReackVersion = reackState.assignment.version
-                        onOpenAssignment(reackState.id)
+                        dismissedReackVersion = reackVersion
+                        onOpenAssignment(content.id)
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.onError,
@@ -271,7 +270,7 @@ fun RoadmapScreen(
                 ) { Text("Открыть разнарядку") }
             },
             dismissButton = {
-                TextButton(onClick = { dismissedReackVersion = reackState.assignment.version }) {
+                TextButton(onClick = { dismissedReackVersion = reackVersion }) {
                     Text("Позже", color = MaterialTheme.colorScheme.onError)
                 }
             },

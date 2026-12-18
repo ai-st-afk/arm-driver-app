@@ -287,6 +287,28 @@ class AssignmentStateTest {
     }
 
     @Test
+    fun completedWorkAndClosedShiftStopRequestingAcknowledgement() {
+        val route = assignment("A", version = 19).copy(workState = WORK_ACTIVE, shiftStarted = true)
+        val acknowledgement = event("A", EventTypes.OZNAKOMLENIE, version = 14)
+
+        assertTrue(assignmentState(route, listOf(acknowledgement)).needsReacknowledge)
+        for (closed in listOf(route.copy(workState = WORK_COMPLETE), route.copy(shiftClosed = true))) {
+            val state = assignmentState(closed, listOf(acknowledgement))
+            assertEquals(AssignmentPhase.FINISHED, state.phase)
+            assertFalse(state.needsReacknowledge)
+        }
+    }
+
+    @Test
+    fun acknowledgementUsesTheRevisionThatChangedTheRoute() {
+        val route = assignment("A", version = 20).copy(workState = WORK_ACTIVE)
+        val events = listOf(event("A", EventTypes.OZNAKOMLENIE, version = 14))
+
+        assertEquals(15, assignmentState(route, events, ackRequiredVersion = 15).reacknowledgeVersion)
+        assertEquals(20, assignmentState(route, events, ackRequiredVersion = 20).reacknowledgeVersion)
+    }
+
+    @Test
     fun unfinishedTripRemainsActive() {
         val state = assignmentState(
             assignment("A"),

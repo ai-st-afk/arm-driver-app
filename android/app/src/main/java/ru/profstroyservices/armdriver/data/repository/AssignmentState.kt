@@ -60,7 +60,7 @@ data class AssignmentState(
     val shiftStartedAt: OffsetDateTime?,
     // Ознакомление было, но по прежней версии: 1С сбросила его, без нового
     // она отобьёт НачалоСмены («Смена начата без ознакомления с маршрутом»).
-    val needsReacknowledge: Boolean,
+    val reacknowledgeVersion: Int?,
     val changedUnloadTripIds: Set<String> = emptySet(),
     // Хотя бы один рейс снят диспетчером (замена экипажа и т.п.) — просто
     // для текста на экране; отмена ездки не закрывает смену.
@@ -74,6 +74,7 @@ data class AssignmentState(
     val conflictingActiveWork: Boolean = false
 ) {
     val id: String get() = assignment.id
+    val needsReacknowledge: Boolean get() = reacknowledgeVersion != null
     val label: String get() = assignment.number ?: assignment.id
     val cancelledByDispatcher: Boolean get() = assignment.status.equals(STATUS_CANCELLED, ignoreCase = true)
     val replaced: Boolean get() = assignment.status.equals(STATUS_REPLACED, ignoreCase = true)
@@ -174,12 +175,17 @@ fun assignmentState(
         ?.let { runCatching { OffsetDateTime.parse(it.time) }.getOrDefault(OffsetDateTime.MIN) }
         ?: assignment.shiftStartedAt?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() }
 
+    val canReacknowledge = !assignment.isReadOnly && assignment.loadingTask == null && when (phase) {
+        AssignmentPhase.NEW, AssignmentPhase.ACCEPTED, AssignmentPhase.IN_SHIFT -> true
+        AssignmentPhase.FINISHED, AssignmentPhase.CANCELLED, AssignmentPhase.REPLACED -> false
+    }
+
     return AssignmentState(
         assignment = assignment,
         phase = phase,
         trips = trips,
         shiftStartedAt = shiftStartedAt,
-        needsReacknowledge = !ackCurrent && acks.isNotEmpty(),
+        reacknowledgeVersion = ackRequiredVersion.takeIf { canReacknowledge && !ackCurrent && acks.isNotEmpty() },
         changedUnloadTripIds = changedUnloadTripIds,
         hasTripsCancelledByDispatcher = trips.any { it.isCancelled },
         loadingAction = events.lastOrNull { it.assignmentId == assignment.id && !it.cancelled &&
