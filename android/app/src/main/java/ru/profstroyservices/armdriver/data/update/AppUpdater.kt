@@ -10,8 +10,10 @@ import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.SystemClock
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -70,7 +72,7 @@ private class UpdateException(message: String) : IOException(message)
 // свернул приложение: установка закрывает его процесс, и посреди работы
 // это выглядело бы как вылет. Тихая установка без вопросов — право
 // приложения обновлять само себя (Android 12+), но только после того, как
-// ему один раз разрешили «Установку неизвестных приложений». На Android 10/11
+// ему один раз разрешили «Установку неизвестных приложений». На Android до 12
 // системный установщик открывается из приложения одной явной кнопкой.
 @Singleton
 class AppUpdater @Inject constructor(
@@ -286,7 +288,8 @@ class AppUpdater @Inject constructor(
         } else {
             context.packageManager.getPackageArchiveInfo(apk.path, 0)
         }
-        if (info?.packageName != context.packageName || info.longVersionCode != release.versionCode.toLong() ||
+        if (info == null || info.packageName != context.packageName ||
+            PackageInfoCompat.getLongVersionCode(info) != release.versionCode.toLong() ||
             info.versionName != release.versionName) {
             throw UpdateException("На сервере неверный файл обновления. (update_mismatch)")
         }
@@ -410,7 +413,13 @@ class AppUpdater @Inject constructor(
         failIfSystemWindowDidNotOpen(versionName)
     }
 
-    private fun canInstall(): Boolean = context.packageManager.canRequestPackageInstalls()
+    @Suppress("DEPRECATION")
+    private fun canInstall(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.packageManager.canRequestPackageInstalls()
+        } else {
+            Settings.Secure.getInt(context.contentResolver, Settings.Secure.INSTALL_NON_MARKET_APPS, 0) == 1
+        }
 
     // Сессии прошлого процесса (закоммиченные, но так и не подтверждённые)
     // иначе висят в системе до её собственной уборки через несколько дней.

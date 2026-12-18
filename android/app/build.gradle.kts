@@ -55,12 +55,14 @@ android {
 
     defaultConfig {
         applicationId = appId
-        minSdk = 29
+        minSdk = if (buildTarget == "test3") 24 else 29
         targetSdk = 35
-        versionCode = if (buildTarget == "prod") 83 else 84
-        versionName = if (buildTarget == "prod") "0.9.39" else "0.9.40-test3"
+        versionCode = if (buildTarget == "prod") 83 else 85
+        versionName = if (buildTarget == "prod") "0.9.39" else "0.9.41-test3"
         manifestPlaceholders["appLabel"] =
             if (buildTarget == "prod") "АРМ водителя" else "АРМ водителя (ТЕСТ)"
+        manifestPlaceholders["networkSecurityConfig"] =
+            if (buildTarget == "test3") "@xml/test3_network_security" else "@null"
 
         buildConfigField("boolean", "IS_TEST_BUILD", (buildTarget != "prod").toString())
 
@@ -104,6 +106,9 @@ android {
     }
 
     sourceSets.getByName("main").assets.srcDir("src/releaseChannels/$buildTarget")
+    if (buildTarget == "test3") {
+        sourceSets.getByName("main").res.srcDir("src/test3Compat/res")
+    }
 
     buildFeatures {
         compose = true
@@ -111,6 +116,7 @@ android {
     }
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = buildTarget == "test3"
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -121,6 +127,10 @@ android {
 }
 
 dependencies {
+    if (buildTarget == "test3") {
+        coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.3")
+    }
+
     implementation(libs.core.ktx)
     implementation(libs.lifecycle.runtime.ktx)
     implementation(libs.lifecycle.viewmodel.compose)

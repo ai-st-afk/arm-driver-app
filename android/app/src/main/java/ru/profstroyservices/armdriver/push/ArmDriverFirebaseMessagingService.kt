@@ -92,6 +92,11 @@ class ArmDriverFirebaseMessagingService : FirebaseMessagingService() {
             .setAutoCancel(true)
             .setContentIntent(openApp)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .apply {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                    setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
+                }
+            }
             .build()
         runCatching { NotificationManagerCompat.from(this).notify(assignmentId?.hashCode() ?: NOTIFICATION_ID, notification) }
     }

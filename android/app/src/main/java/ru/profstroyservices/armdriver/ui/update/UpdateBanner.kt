@@ -55,7 +55,11 @@ class UpdateViewModel @Inject constructor(private val updater: AppUpdater) : Vie
 // Экран системных настроек, где для нашего приложения включается
 // «Установка неизвестных приложений». Без этого тихое обновление невозможно.
 fun installPermissionIntent(packageName: String) =
-    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+    } else {
+        Intent(Settings.ACTION_SECURITY_SETTINGS)
+    }
 
 // Баннер только про то, где нужен водитель (или тот, кто выдаёт телефон):
 // разрешить установку, подтвердить её или узнать, что она не удалась.
@@ -164,10 +168,13 @@ fun MandatoryUpdateDialog(
 private fun PermissionBanner(context: android.content.Context, onDismiss: (() -> Unit)?) {
     BannerRow(
         title = "Разрешите установку обновлений",
-        text = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            "Один раз включите «Разрешить установку» — дальше новые версии будут ставиться сами."
-        } else {
-            "Включите «Разрешить установку». На Android 10 и 11 каждое обновление нужно подтверждать в системном окне."
+        text = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                "Один раз включите «Разрешить установку» — дальше новые версии будут ставиться сами."
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ->
+                "Включите «Разрешить установку». Каждое обновление нужно подтверждать в системном окне."
+            else ->
+                "В разделе «Безопасность» включите «Неизвестные источники», затем подтвердите обновление в системном окне."
         },
         action = "Разрешить",
         onAction = { context.startActivity(installPermissionIntent(context.packageName)) },

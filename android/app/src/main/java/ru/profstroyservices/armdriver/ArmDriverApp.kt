@@ -4,6 +4,8 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -26,7 +28,9 @@ class ArmDriverApp : Application() {
     override fun onCreate() {
         super.onCreate()
         diagnosticUploader.start()
-        createNotificationChannels()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            createNotificationChannels()
+        }
         // Всё приложение на экране / всё свёрнуто — а не отдельное окно:
         // камера поверх главного экрана не считается «свернули».
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
@@ -47,6 +51,7 @@ class ArmDriverApp : Application() {
     // пуш вместо показа. Высокий приоритет и звук: разнарядка на 17:00 и
     // отмена рейса не то, что можно пропустить в тишине. Обновление —
     // наоборот, тихо: это просто сообщение, что приложение уже новое.
+    @RequiresApi(Build.VERSION_CODES.O)
     private fun createNotificationChannels() {
         val assignments = NotificationChannel(
             ASSIGNMENT_NOTIFICATION_CHANNEL_ID,
